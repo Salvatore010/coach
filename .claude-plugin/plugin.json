@@ -1,6 +1,6 @@
 {
   "name": "coach",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Rewrites your prompt before Claude sees it: reads your attachments, keeps the edit history, and sends only when you say so.",
   "author": {
     "name": "Salvatore Pascuzzi"
