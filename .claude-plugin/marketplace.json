@@ -1,0 +1,13 @@
+{
+  "name": "coach",
+  "owner": {
+    "name": "Salvatore Pascuzzi"
+  },
+  "plugins": [
+    {
+      "name": "coach",
+      "source": "./",
+      "description": "Rewrites your prompt before Claude sees it: reads your attachments, keeps the edit history, and sends only when you say so."
+    }
+  ]
+}

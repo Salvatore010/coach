@@ -1,0 +1,67 @@
+# Coach
+
+[Italiano](README.it.md)
+
+A Claude Code mod that rewrites your prompt before Claude sees it. You read the proposal, ask for changes, and send it only when you like it.
+
+It works in the terminal and in the Code tab of the Claude desktop app, in English and Italian.
+
+![The coach card above the prompt box, with the proposed prompt, attached files and the field to ask for changes](docs/card.png)
+
+## What it does
+
+- **Rewrites for the model you are using.** The guidelines cover Opus 5.6 and 5.5, Sonnet 5.6 and 5.5, Haiku 5.5, Fable 5.2 and Mythos, and list their sources.
+- **Reads your attachments.** Text, PDF, images, Word and Excel, up to five files, so the proposal talks about what is really in them.
+- **Keeps the whole history.** Every change you ask for and every earlier version stay in the card.
+- **Works while Claude is busy.** Prepare the next prompt without waiting for the current task to end.
+- **Leaves decisions to you.** What it cannot know becomes a question, not a guess. It never sends anything on its own.
+
+## Install
+
+In a terminal session:
+
+```
+/plugin install coach --marketplace Salvatore010/coach
+```
+
+In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `Salvatore010/coach`, then **Add plugin**. Open a new chat.
+
+Updates from GitHub marketplaces are off by default: turn them on in `/plugin`, **Marketplaces**.
+
+## Use
+
+**Desktop app**
+
+1. In a new chat, attach your files and start the message with `coach`, then press Enter.
+2. Read the proposal. To change it, write in the card's field and press Enter.
+3. Press **Use** to send it, or **Close** to get your own text back.
+
+After the first message you can press **improve** above the prompt box, then Enter. If Claude is working, the card opens at once and **Use** puts the new prompt in the prompt box. **Attach** adds files while the card is open.
+
+**Terminal**
+
+Write your draft and click **coach** at the bottom right. To ask for changes, click the coach's field, write and press Enter; an empty Enter uses the prompt.
+
+If the coach does not answer, stop it and send the message without `coach`: Claude works as usual.
+
+## Settings
+
+| Option | Values | Default |
+|---|---|---|
+| `language` | `auto`, `English`, `Italiano` | `auto`: your Claude Code language, then the system's |
+| `history` | on, off | off. When on, keeps drafts, notes, proposals and votes on this computer |
+
+## Privacy and usage
+
+Each proposal is one call to Claude Sonnet, sometimes two, and counts toward your plan's usage. See [PRIVACY.md](PRIVACY.md) for exactly what is read and sent.
+
+## Limits
+
+- In the desktop app, a mod cannot see attachments while you type, only when you press Enter.
+- After **Close**, images must be attached again; files come back on their own.
+- Images inside Word files and sheets after the first one are not read.
+- Mods do not run in WSL or SSH sessions of the desktop app.
+
+## License
+
+Free to use, at work too, and to adapt for your own internal use. You may not redistribute or sell it, modified or not. Terms: [PolyForm Internal Use 1.0.0](LICENSE).

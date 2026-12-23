@@ -1,0 +1,35 @@
+{
+  "name": "coach",
+  "version": "1.0.3",
+  "description": "Rewrites your prompt before Claude sees it: reads your attachments, keeps the edit history, and sends only when you say so.",
+  "author": {
+    "name": "Salvatore Pascuzzi"
+  },
+  "license": "PolyForm-Internal-Use-1.0.0",
+  "keywords": [
+    "prompt",
+    "rewrite",
+    "coach",
+    "mod"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Language of the coach. auto follows Claude Code, then the system.",
+      "options": [
+        "auto",
+        "English",
+        "Italiano"
+      ],
+      "default": "auto"
+    },
+    "history": {
+      "type": "boolean",
+      "title": "Local history",
+      "description": "Keep drafts, notes, proposals and votes in ~/.claude/coach-dati, on this computer only.",
+      "default": false
+    }
+  }
+}
