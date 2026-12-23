@@ -510,7 +510,7 @@ async function soloScelti($: EngineInterface, c: Coach, testo: string) {
     if (x.startsWith('@"')) return [x.slice(2, -1)]
     const p = x.slice(1), forme = [p]
     for (const m of p.matchAll(/[^\w.\/\\~:-]/g)) forme.push(p.slice(0, m.index))
-    for (const y of [...forme]) forme.push(y.replace(/[.:-]+$/, ''))
+    for (const f of [...forme]) for (let y = f; /[^\p{L}\p{N}]$/u.test(y);) forme.push(y = y.slice(0, -1))
     return [...new Set(forme)].filter(Boolean)
   }
   const persona = [c.bozza, ...c.righe.filter(x => x.chi === 'tu').map(x => x.testo)].join('\n').replace(BLOCCO, '\n')
@@ -896,7 +896,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const c = await stato($)
     if (c.fase !== 'aperto' || e.surface !== 'terminal') return next(e)
-    return next({ ...e, props: { ...e.props, hint: T('clic nel campo del coach per scrivergli · Invio vuoto usa il prompt · coach in basso chiude') } })
+    return next({ ...e, props: { ...e.props, hint: T('clic nel campo per scrivere · Invio vuoto usa il prompt') } })
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

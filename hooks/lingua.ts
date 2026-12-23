@@ -45,7 +45,7 @@ export const EN: Record<string, string> = {
   '(lo legge Claude)': '(Claude will read it)', '1 immagine': '1 image', '{0} immagini': '{0} images', 'Aggiunto ': 'Added ',
   'Il coach non vede i file già nel campo di Claude: aggiungili con «Allega».': 'The coach cannot see files already in the prompt box: add them with "Attach".',
   'Scrivi al coach cosa cambiare': 'Tell the coach what to change', 'Scrivi al coach cosa fare con {0}': 'Tell the coach what to do with {0}',
-  'clic nel campo del coach per scrivergli · Invio vuoto usa il prompt · coach in basso chiude': 'click the coach\'s field to write to it · empty Enter uses the prompt · coach at the bottom closes',
+  'clic nel campo per scrivere · Invio vuoto usa il prompt': 'click the field to write · empty Enter uses the prompt',
   'Prompt rivisto': 'Revised prompt', 'cambiato: {0}': 'changed: {0}', 'domande: {0}': 'questions: {0}',
   'scrivi al coach cosa cambiare · Invio vuoto usa il prompt': 'tell the coach what to change · empty Enter uses the prompt',
 }
