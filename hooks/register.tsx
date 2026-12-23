@@ -207,9 +207,9 @@ async function noteLeggibili($: EngineInterface, cartella: string) {
     const riservate = riservato ? piano(await $.fs.read(`${cartella}/${riservato.name}`)) : ''
     if (riservato && !riservate.trim()) return new Set<string>()
     // The name counts without .md too, as in [[name]] links.
-    const citate = new Set(riservate.split(/[^\p{L}\p{N}_.-]+/u).map(x => x.replace(/\.+$/, '').replace(/\.md$/, '')))
+    const citate = new Set(riservate.split(/[^\p{L}\p{N}_.-]+/u).flatMap(x => [x, x.replace(/^[_.-]+|[_.-]+$/g, '')]).map(x => x.replace(/\.md$/, '')))
     return new Set(voci.filter(v => v.kind === 'file' && !v.isLink && /^\w[\w.-]*\.md$/.test(v.name)
-      && !piano(v.name).includes('riservato') && !citate.has(piano(v.name).replace(/\.md$/, ''))).map(v => v.name))
+      && !piano(v.name).includes('riservato') && !riservate.includes(piano(v.name)) && !citate.has(piano(v.name).replace(/\.md$/, ''))).map(v => v.name))
   } catch { return new Set<string>() }
 }
 
@@ -502,25 +502,31 @@ async function chiudi($: EngineInterface) {
 
 // Claude Code attaches every @path in the prompt. In the proposal only the person's own stay: one that came from
 // pasted text loses its @ if the file really exists, so code and names like @types/node do not change.
-async function soloScelti($: EngineInterface, c: Coach) {
+async function soloScelti($: EngineInterface, c: Coach, testo: string) {
   const MENZIONE = /@"([^"\n]+)"|(?<![\w.@])@([^\s"'`]+)/g
-  const nudo = (m: RegExpMatchArray) => m[1] ?? m[2]!.replace(/#L\d+(?:-\d+)?/, '').replace(/[.,;:!?)\]}»]+$/, '')
-  const persona = [c.bozza, ...c.righe.filter(x => x.chi === 'tu').map(x => x.testo)].join('\n').replace(BLOCCO, '\n')
-  const suoi = new Set([...base.file, ...aggiunti, ...[...persona.matchAll(MENZIONE)].map(nudo)])
-  const home = await casa($), via = new Set<string>()
-  for (const p of new Set([...c.proposta.matchAll(MENZIONE)].map(nudo))) {
-    if (!p || suoi.has(p)) continue
-    // A path that cannot be checked (network, permissions) is treated as an existing file.
-    try { if (await $.fs.exists(p.replace(/^~(?=[\\/]|$)/, home))) via.add(p) } catch { via.add(p) }
+  // Claude Code decides where an unquoted path ends: every possible reading is tried.
+  const interpreta = (x: string) => {
+    if (x.startsWith('@"')) return [x.slice(2, -1)]
+    const p = x.slice(1), forme = [p, p.replace(/#.*$/, '')]
+    for (let y = forme[1]!; /[^\p{L}\p{N}]$/u.test(y);) forme.push(y = y.slice(0, -1))
+    return [...new Set(forme)].filter(Boolean)
   }
-  return c.proposta.replace(MENZIONE, (x, ...g) => via.has(nudo([x, ...g] as unknown as RegExpMatchArray)) ? x.slice(1) : x)
+  const persona = [c.bozza, ...c.righe.filter(x => x.chi === 'tu').map(x => x.testo)].join('\n').replace(BLOCCO, '\n')
+  const suoi = new Set([...base.file, ...aggiunti, ...[...persona.matchAll(MENZIONE)].flatMap(m => interpreta(m[0]))])
+  const home = await casa($), via = new Set<string>()
+  for (const x of new Set([...testo.matchAll(MENZIONE)].map(m => m[0]))) for (const p of interpreta(x)) {
+    if (suoi.has(p)) continue
+    // A path that cannot be checked (network, permissions) is treated as an existing file.
+    try { if (await $.fs.exists(p.replace(/^~(?=[\\/]|$)/, home))) { via.add(x); break } } catch { via.add(x); break }
+  }
+  return testo.replace(MENZIONE, x => via.has(x) ? x.slice(1) : x)
 }
 
 async function usa($: EngineInterface) {
   const c = await stato($)
   if (c.fase !== 'aperto' || c.occupato || !c.proposta) return
   await update($, coach, (): Coach => INIZIO)
-  const proposta = await soloScelti($, c)
+  const proposta = await soloScelti($, c, c.proposta)
   if (c.tenuto) { scelta = { testo: proposta }; void registraGiro($, c, 'usato'); return }
   // In the app a mod cannot send attachments: the prompt replaces the draft and goes out with the user's
   // Enter, which sends them together.
@@ -540,10 +546,12 @@ async function usa($: EngineInterface) {
   // A plugin's prompt is sent without images or pasted text: only the user's send attaches those. If the text of
   // every placeholder is known it is substituted, otherwise the prompt goes to the main prompt box, where
   // Claude Code still has the contents (measured).
+  // Once unwrapped, pasted text can no longer be told apart: the paths it mentions lose their @ as in the proposal.
+  const aperti = new Map<string, string>()
+  for (const [x, n] of proposta.matchAll(INCOLLATO)) { const y = incollati.get(Number(n)); if (y !== undefined) aperti.set(x, await soloScelti($, c, y)) }
   let ignoti = false
   const pieno = proposta.replace(SEGNAPOSTO, x => {
-    const n = /^\[Pasted text #(\d+)/.exec(x)
-    const t = n ? incollati.get(Number(n[1])) : undefined
+    const t = aperti.get(x)
     if (t === undefined) ignoti = true
     // Multi-line text goes on its own lines, as Claude Code places it.
     return t === undefined ? x : t.includes('\n') ? `\n${t}\n` : t
