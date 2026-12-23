@@ -86,11 +86,19 @@ const LARGA = 34, ALTA = 24
 const provati = new Set<number>()
 let letture: Promise<void> = Promise.resolve()
 
+// On Windows a bare name is also looked up in the working folder: a project could ship a fake ping.exe.
+// The system one is always used.
+async function diSistema($: EngineInterface, nome: string) {
+  const radice = await $.env.get('SystemRoot')
+  return `${radice && /^[A-Za-z]:\\[^\\/:"]+$/.test(radice) ? radice : 'C:\\Windows'}\\System32\\${nome}`
+}
+const POWERSHELL = 'WindowsPowerShell\\v1.0\\powershell.exe'
+
 async function appunti($: EngineInterface) {
   try {
     const p = (await $.session.info()).platform
     const argv = p === 'macos' ? ['pbpaste']
-      : p === 'windows' ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw']
+      : p === 'windows' ? [await diSistema($, POWERSHELL), '-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw']
       : null
     if (!argv) return ''
     const t0 = Date.now()
@@ -198,8 +206,10 @@ async function noteLeggibili($: EngineInterface, cartella: string) {
     const riservato = voci.find(v => piano(v.name) === '_indice-riservato.md')
     const riservate = riservato ? piano(await $.fs.read(`${cartella}/${riservato.name}`)) : ''
     if (riservato && !riservate.trim()) return new Set<string>()
+    // The name counts without .md too, as in [[name]] links.
+    const citate = new Set(riservate.split(/[^\p{L}\p{N}_.-]+/u).map(x => x.replace(/\.+$/, '').replace(/\.md$/, '')))
     return new Set(voci.filter(v => v.kind === 'file' && !v.isLink && /^\w[\w.-]*\.md$/.test(v.name)
-      && !piano(v.name).includes('riservato') && !riservate.includes(piano(v.name))).map(v => v.name))
+      && !piano(v.name).includes('riservato') && !citate.has(piano(v.name).replace(/\.md$/, ''))).map(v => v.name))
   } catch { return new Set<string>() }
 }
 
@@ -273,8 +283,8 @@ const TIPI: Record<string, string> = { pdf: 'application/pdf', png: 'image/png',
 async function leggiOffice($: EngineInterface, p: string, tipo: string) {
   const parte = async (x: string) => {
     // On Windows Git's tar, if it comes first in PATH, takes "C:" for another computer.
-    const tar = (await $.session.info()).platform === 'windows' ? ['C:\\Windows\\System32\\tar.exe', 'tar'] : ['tar']
-    for (const t of tar) try { const r = await $.process.run([t, '-xOf', p, x], { timeoutMs: 8000 }); if (r.exitCode === 0) return r.stdout } catch { /* try the next one */ }
+    const tar = (await $.session.info()).platform === 'windows' ? await diSistema($, 'tar.exe') : 'tar'
+    try { const r = await $.process.run([tar, '-xOf', p, x], { timeoutMs: 8000 }); if (r.exitCode === 0) return r.stdout } catch { /* the file is passed by name only */ }
     return ''
   }
   const pulito = (x: string) => x.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
@@ -490,18 +500,35 @@ async function chiudi($: EngineInterface) {
   await update($, coach, (): Coach => ({ ...INIZIO, fase: c.bozza.trim() ? 'pronto' : 'vuoto' }))
 }
 
+// Claude Code attaches every @path in the prompt. In the proposal only the person's own stay: one that came from
+// pasted text loses its @ if the file really exists, so code and names like @types/node do not change.
+async function soloScelti($: EngineInterface, c: Coach) {
+  const MENZIONE = /@"([^"\n]+)"|(?<![\w.@])@([^\s"'`]+)/g
+  const nudo = (m: RegExpMatchArray) => m[1] ?? m[2]!.replace(/#L\d+(?:-\d+)?/, '').replace(/[.,;:!?)\]}»]+$/, '')
+  const persona = [c.bozza, ...c.righe.filter(x => x.chi === 'tu').map(x => x.testo)].join('\n').replace(BLOCCO, '\n')
+  const suoi = new Set([...base.file, ...aggiunti, ...[...persona.matchAll(MENZIONE)].map(nudo)])
+  const home = await casa($), via = new Set<string>()
+  for (const p of new Set([...c.proposta.matchAll(MENZIONE)].map(nudo))) {
+    if (!p || suoi.has(p)) continue
+    // A path that cannot be checked (network, permissions) is treated as an existing file.
+    try { if (await $.fs.exists(p.replace(/^~(?=[\\/]|$)/, home))) via.add(p) } catch { via.add(p) }
+  }
+  return c.proposta.replace(MENZIONE, (x, ...g) => via.has(nudo([x, ...g] as unknown as RegExpMatchArray)) ? x.slice(1) : x)
+}
+
 async function usa($: EngineInterface) {
   const c = await stato($)
   if (c.fase !== 'aperto' || c.occupato || !c.proposta) return
   await update($, coach, (): Coach => INIZIO)
-  if (c.tenuto) { scelta = { testo: c.proposta }; void registraGiro($, c, 'usato'); return }
+  const proposta = await soloScelti($, c)
+  if (c.tenuto) { scelta = { testo: proposta }; void registraGiro($, c, 'usato'); return }
   // In the app a mod cannot send attachments: the prompt replaces the draft and goes out with the user's
   // Enter, which sends them together.
   if (c.app) {
     void registraGiro($, c, 'usato')
-    const f = await $.prompt.fill({ text: menzioni() + c.proposta })
+    const f = await $.prompt.fill({ text: menzioni() + proposta })
     if (!f.isFilled) {
-      await $.ui.copy({ text: menzioni() + c.proposta, surface: 'desktop' })
+      await $.ui.copy({ text: menzioni() + proposta, surface: 'desktop' })
       $.ui.toast(T('Il prompt è copiato: incollalo nel campo.'), { timeoutMs: 15000 })
     }
     return
@@ -514,7 +541,7 @@ async function usa($: EngineInterface) {
   // every placeholder is known it is substituted, otherwise the prompt goes to the main prompt box, where
   // Claude Code still has the contents (measured).
   let ignoti = false
-  const pieno = c.proposta.replace(SEGNAPOSTO, x => {
+  const pieno = proposta.replace(SEGNAPOSTO, x => {
     const n = /^\[Pasted text #(\d+)/.exec(x)
     const t = n ? incollati.get(Number(n[1])) : undefined
     if (t === undefined) ignoti = true
@@ -522,13 +549,13 @@ async function usa($: EngineInterface) {
     return t === undefined ? x : t.includes('\n') ? `\n${t}\n` : t
   }).replace(/\n{3,}/g, '\n\n')
   if (ignoti) {
-    await $.prompt.fill({ text: c.proposta })
+    await $.prompt.fill({ text: proposta })
     $.ui.toast(T('Il prompt ha immagini o testi incollati che solo il tuo invio allega: è nel campo, premi Invio.'), { timeoutMs: 15000 })
     return
   }
   // Sent a moment later, with the window already closed. After a Stop (Esc) Claude Code refuses plugin prompts
   // until the user sends something: the prompt goes back to the main prompt box with a notice.
-  $.clock.after(80, () => { void manda($, pieno, c.proposta) })
+  $.clock.after(80, () => { void manda($, pieno, proposta) })
 }
 
 // The toast truncates the reason: the full one goes to ~/.claude/coach-ultimo-rifiuto.txt
@@ -553,10 +580,17 @@ async function manda($: EngineInterface, testo: string, campo = testo) {
     $.ui.toast(T('Il prompt usa più skill e solo il tuo invio le carica tutte: è nel campo, premi Invio.'), { timeoutMs: 15000 })
     return
   }
+  // The text with placeholders decides: a command inside pasted text must not run by itself.
+  const COMANDO = /^\s*\/([\w:.-]+)(?:\s+([\s\S]*))?$/
+  if (COMANDO.test(testo) && !COMANDO.test(campo)) {
+    await $.prompt.fill({ text: campo })
+    $.ui.toast(T('Il prompt ha immagini o testi incollati che solo il tuo invio allega: è nel campo, premi Invio.'), { timeoutMs: 15000 })
+    return
+  }
   let motivo = '', tipo = ''
   try {
     // Text starting with /name must be run as a command: prompt.submit refuses it.
-    const comando = /^\s*\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(testo)
+    const comando = COMANDO.exec(testo)
     if (comando) await $.command.run({ command: comando[1]!, args: comando[2] ?? '' })
     else {
       const r = await $.prompt.submit({ text: testo, asUser: true })
@@ -640,7 +674,7 @@ async function allega($: EngineInterface) {
   const fermo = messaggioFermo
   try {
     const argv = (await suWindows($))
-      ? ['powershell.exe', '-NoProfile', '-STA', '-Command', "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Multiselect=$true; $d.Title='" + T('Scegli i file per il coach') + "'; if($d.ShowDialog($o) -eq 'OK'){$d.FileNames}"]
+      ? [await diSistema($, POWERSHELL), '-NoProfile', '-STA', '-Command', "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Multiselect=$true; $d.Title='" + T('Scegli i file per il coach') + "'; if($d.ShowDialog($o) -eq 'OK'){$d.FileNames}"]
       : ['osascript', '-l', 'JavaScript', '-e', finestraMac()]
     const u = await $.process.run(argv, { timeoutMs: 600000 })
     if (u.exitCode !== 0) $.ui.toast(T('La finestra per scegliere i file non si è aperta.'), { timeoutMs: 8000 })
@@ -683,7 +717,7 @@ async function trattieni($: EngineInterface, e: any, next: (e: any) => Promise<a
   base = { media: [...media], peso, file: scelti }
   quanti = base.media.length + await leggiAllegati($, scelti, peso)
   await migliora($, true, testo, true)
-  const attesa = (await suWindows($)) ? ['ping', '-n', '2', '127.0.0.1'] : ['sleep', '1']
+  const attesa = (await suWindows($)) ? [await diSistema($, 'PING.EXE'), '-n', '2', '127.0.0.1'] : ['sleep', '1']
   for (let i = 0; i < 1800 && !scelta; i++) {
     try { await $.process.run(attesa) } catch { break }
   }
@@ -930,7 +964,9 @@ export const register: Register = (on, options) => {
       const cistanno = 100 + (allegati ? 34 : 0) + [...paragrafi, conDomande ? T('Domande: {0}', domande) : '', unita(s.cambiato)].filter(Boolean).reduce((n, x) => n + alto(x), 0) <= righeViste * 20
       const zona = storia.length > 0 || !cistanno
       const righeZona = Math.max(3, Math.min(9, Math.floor((righeViste * 20 - 122 - (allegati ? 34 : 0) - dopo.length * 28) / 20)))
-      const testoZona = [s.proposta ?? '', conDomande ? T('Domande: {0}', domande) : '', s.cambiato ? T('Cambiato: {0}', unita(s.cambiato)) : '', ...storia].filter(Boolean).join('\n\n').slice(0, 16000)
+      // The proposal is always shown whole, because it is what gets sent: the limit only shortens the history.
+      const attuale = [s.proposta ?? '', conDomande ? T('Domande: {0}', domande) : '', s.cambiato ? T('Cambiato: {0}', unita(s.cambiato)) : ''].filter(Boolean).join('\n\n')
+      const testoZona = [attuale, storia.join('\n\n').slice(0, Math.max(0, 16000 - attuale.length))].filter(Boolean).join('\n\n')
       return (
         <Box flexDirection="column" gap="sm">
           <Box key="testa" flexDirection="row" alignItems="center" justifyContent="space-between">
