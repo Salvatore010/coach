@@ -52,6 +52,34 @@ Dopo il primo messaggio puoi premere **migliora** sopra il campo, poi Invio. Se 
 
 Scrivi la bozza e fai clic su **coach** in basso a destra. Per chiedere modifiche fai clic nel campo del coach, scrivi e premi Invio; Invio a campo vuoto usa il prompt.
 
+## Esempi
+
+**1. Un file e una richiesta di fretta (app per computer).** In una chat nuova allega un foglio di spese e manda:
+
+```
+coach fammi il totale per mese e dimmi dove ho speso troppo
+```
+
+Coach legge il foglio e propone un prompt costruito su ciò che contiene davvero, per esempio i mesi e le categorie. Ciò che non può sapere, come il tuo budget mensile, torna come domanda.
+
+**2. Un problema descritto in modo vago (terminale).** Nel tuo progetto scrivi questo e fai clic su **coach**:
+
+```
+la pagina di accesso è lenta, sistemala
+```
+
+La proposta dice che cosa controllare, che cosa non toccare e come capire che il lavoro è finito. Premi Invio nel campo vuoto del coach per mandarla.
+
+**3. Una modifica prima dell'invio (tutti e due).** Con la proposta aperta, scrivi nel campo del coach:
+
+```
+trova solo la causa, per ora non cambiare il codice
+```
+
+Ricevi la versione 2 con il tuo limite dentro. La versione precedente resta nella scheda.
+
+## Se qualcosa non va
+
 Se il coach non risponde, fermalo e manda il messaggio senza `coach`: Claude lavora come sempre.
 
 ## Impostazioni
@@ -60,10 +88,21 @@ Se il coach non risponde, fermalo e manda il messaggio senza `coach`: Claude lav
 |---|---|---|
 | `language` | `auto`, `English`, `Italiano` | `auto`: la lingua di Claude Code, poi quella del sistema |
 | `history` | acceso, spento | spento. Acceso, conserva bozze, note, proposte e voti su questo computer |
+| `memory` | acceso, spento | spento. Acceso, legge l'indice della memoria di Claude Code e, se la bozza ne ha bisogno, fino a tre note |
+
+Per cambiarle scrivi `/plugin` in una sessione del terminale, apri **Installed**, scegli coach, poi **Configure options**. Dopo apri una chat nuova. L'app usa le stesse impostazioni.
 
 ## Privacy e consumi
 
-Ogni proposta è una chiamata a Claude Sonnet, a volte due, e conta nei limiti del tuo piano. [PRIVACY.md](PRIVACY.md) elenca (in inglese) che cosa viene letto e inviato.
+Ogni proposta è una chiamata a Claude Sonnet, a volte due, e conta nei limiti del tuo piano.
+
+Per scriverla Coach legge la bozza, i file che alleghi, i messaggi recenti della chat in corso e le tue regole personali. Se la bozza nomina un progetto che non conosce, può leggerne anche il file guida. La memoria di Claude la legge solo se accendi `memory`. Tutto passa a Claude attraverso Claude Code, con il tuo account, e a nessun altro.
+
+[PRIVACY.md](PRIVACY.md) elenca (in inglese) che cosa viene letto, inviato e scritto, e i programmi che Coach avvia.
+
+## Assistenza
+
+Per domande, errori e segnalazioni di sicurezza [apri una segnalazione](https://github.com/Salvatore010/coach/issues). Non scrivere dati privati né i dettagli di un problema di sicurezza in una segnalazione pubblica: chiedi solo un contatto.
 
 ## Limiti
 

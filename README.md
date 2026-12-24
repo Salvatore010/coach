@@ -52,6 +52,34 @@ After the first message you can press **improve** above the prompt box, then Ent
 
 Write your draft and click **coach** at the bottom right. To ask for changes, click the coach's field, write and press Enter; an empty Enter uses the prompt.
 
+## Examples
+
+**1. A file and a rough request (desktop app).** In a new chat, attach a spreadsheet of expenses and send:
+
+```
+coach sum this up by month and tell me where I spent too much
+```
+
+Coach reads the sheet and proposes a prompt built on what is really in it, such as its months and categories. What it cannot know, such as your monthly budget, comes back as a question.
+
+**2. A vague bug report (terminal).** In your project, write this and click **coach**:
+
+```
+the login page is slow, fix it
+```
+
+The proposal says what to look into, what to leave alone and how to tell that the work is done. Press Enter in the empty coach field to send it.
+
+**3. A change before sending (both).** With the proposal open, write in the coach's field:
+
+```
+only find the cause, don't change any code yet
+```
+
+You get version 2 with your limit in it. The earlier version stays in the card.
+
+## Troubleshooting
+
 If the coach does not answer, stop it and send the message without `coach`: Claude works as usual.
 
 ## Settings
@@ -60,10 +88,21 @@ If the coach does not answer, stop it and send the message without `coach`: Clau
 |---|---|---|
 | `language` | `auto`, `English`, `Italiano` | `auto`: your Claude Code language, then the system's |
 | `history` | on, off | off. When on, keeps drafts, notes, proposals and votes on this computer |
+| `memory` | on, off | off. When on, reads the index of Claude Code's memory and, if the draft needs them, up to three notes |
+
+To change them, run `/plugin` in a terminal session, open **Installed**, choose coach, then **Configure options**. Open a new chat afterwards. The desktop app uses the same settings.
 
 ## Privacy and usage
 
-Each proposal is one call to Claude Sonnet, sometimes two, and counts toward your plan's usage. See [PRIVACY.md](PRIVACY.md) for exactly what is read and sent.
+Each proposal is one call to Claude Sonnet, sometimes two, and counts toward your plan's usage.
+
+To write it, Coach reads your draft, the files you attach, the recent messages of the current chat and your personal rules. If the draft mentions a project it does not know, it can also read that project's guide file. It reads Claude's memory only if you turn `memory` on. All of it goes to Claude through Claude Code, with your account, and nowhere else.
+
+[PRIVACY.md](PRIVACY.md) lists exactly what is read, sent and written, and the programs Coach runs.
+
+## Support
+
+For questions, bugs and security reports, [open an issue](https://github.com/Salvatore010/coach/issues). Do not put private data or the details of a security problem in a public issue: just ask for a contact.
 
 ## Limits
 

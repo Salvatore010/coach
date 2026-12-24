@@ -49,6 +49,8 @@ let giroNota = 0
 // which every hook goes through.
 // Files in ~/.claude/coach-dati and diagnostic files are written only if the user turned on "history".
 let registro = false
+// The index and notes of Claude's memory are opened only if the person turned on "memory".
+let usaMemoria = false
 let opzioneLingua = 'auto', lingua: Promise<void> | undefined
 async function decidiLingua($: EngineInterface) {
   let l = opzioneLingua
@@ -187,6 +189,7 @@ async function regole($: EngineInterface, home: string) {
 // The memory index the session loads: the home project folder (C:\Users\salva becomes C--Users-salva),
 // otherwise the one next to the transcript.
 async function indiceMemoria($: EngineInterface, home: string) {
+  if (!usaMemoria) return { cartella: '', testo: '' }
   const cartella = `${home}/.claude/projects/${home.replace(/[^A-Za-z0-9]/g, '-')}/memory`
   const prima = await leggi($, `${cartella}/MEMORY.md`, INDICE_MAX)
   if (prima) return { cartella, testo: prima }
@@ -230,7 +233,7 @@ async function leggiRichiesti($: EngineInterface, elenco: string) {
   const home = await casa($)
   const { cartella } = await indiceMemoria($, home)
   const lavoro = (await $.session.cwd()).replace(/\\/g, '/').replace(/\/$/, '')
-  const note = await noteLeggibili($, cartella)
+  const note = cartella ? await noteLeggibili($, cartella) : new Set<string>()
   const letti: Array<{ nome: string; testo: string }> = [], mancanti: string[] = []
   const voci = [...elenco.matchAll(/^\s*[-*]\s*(memoria|progetto|memory|project)\s*:\s*`?([^`\n]+?)`?\s*$/gim)].slice(0, FILE_MAX)
   for (const [, tipo, grezzo] of voci) {
@@ -269,8 +272,9 @@ async function contesto($: EngineInterface) {
   const chat = 'deny' in messaggi ? T('(chat non disponibile)')
     : messaggi.map(m => `${m.role === 'user' ? T('UTENTE') : T('ASSISTENTE')}: ${m.text.slice(0, 3000)}`).join('\n').slice(-40000)
   const sistema = istruzioni.replace(/^---[\s\S]*?---\s*/, '') + `\n\n${chiamata.replace('{FILE_MAX}', String(FILE_MAX))}`
+    + (usaMemoria ? '' : `\n\n${T("La lettura della memoria è spenta: qui l'indice MEMORY.md non c'è e le note di memoria non si possono chiedere. Puoi chiedere solo i progetti.")}`)
   const blocco = (nome: string, x: string) => `<${T(nome)}>\n${x}\n</${T(nome)}>`
-  return { sistema, allegati: [blocco('linee-guida', linee), blocco('regole-gia-caricate', regoleTesto), blocco('indice-memoria-gia-caricato', memoria.testo), blocco('chat', chat)].join('\n') }
+  return { sistema, allegati: [blocco('linee-guida', linee), blocco('regole-gia-caricate', regoleTesto), ...(usaMemoria ? [blocco('indice-memoria-gia-caricato', memoria.testo)] : []), blocco('chat', chat)].join('\n') }
 }
 
 // Held message (the word "coach" in the app): images read on send and the user's choice.
@@ -386,6 +390,7 @@ async function avvia($: EngineInterface, messaggio: string, nota = false) {
     }
     await update($, coach, (x: Coach): Coach => ({ ...x, fase: 'aperto', bozza, righe: [riga], proposta: s.proposta, occupato: false }))
   } else {
+    daSpiegare = ''
     await update($, coach, (x: Coach): Coach => ({ ...x, righe: [...x.righe, riga], proposta: s.proposta, occupato: false }))
   }
 }
@@ -444,7 +449,7 @@ async function migliora($: EngineInterface, app = false, testo?: string, tenuto 
     if (app && !(await read($, fianco))) await update($, coach, (c: Coach): Coach => ({ ...c, chiedi: true }))
     return
   }
-  if (!tenuto) { media = []; quanti = 0; aggiunti = []; scelta = undefined; messaggioFermo++; base = { media: [], peso: 0, file: app ? citati(bozza) : [] }; if (app) quanti = await leggiAllegati($, base.file); else { fogli = ''; illeggibili = [] } }
+  if (!tenuto) { media = []; quanti = 0; aggiunti = []; daSpiegare = ''; scelta = undefined; messaggioFermo++; base = { media: [], peso: 0, file: app ? citati(bozza) : [] }; if (app) quanti = await leggiAllegati($, base.file); else { fogli = ''; illeggibili = [] } }
   // A paste just made: the clipboard is still being read.
   await letture
   const [sessione, cartella, modello, comandi] = await Promise.all([
@@ -673,6 +678,8 @@ const MEDIA_MAX = 3_000_000
 // the system dialog, added to the held message as @"path", and the coach reads them on the next note.
 let aggiunti: string[] = [], base: { media: object[]; peso: number; file: string[] } = { media: [], peso: 0, file: [] }
 let messaggioFermo = 0, scegliendo = false
+// The last file added that no note to the coach has covered yet: the field asks what to do with it.
+let daSpiegare = ''
 const menzioni = () => aggiunti.map(x => `@"${x}" `).join('')
 // Native panel: AppleScript's `activate` alone took 2 seconds, this way 0.3 are enough (measured).
 const finestraMac = () => `function run(){ObjC.import('AppKit');const a=$.NSApplication.sharedApplication;a.setActivationPolicy(1);const p=$.NSOpenPanel.openPanel;p.allowsMultipleSelection=true;p.canChooseDirectories=false;p.message='${T('Scegli i file per il coach')}';p.prompt='${T('Allega')}';p.level=8;a.activateIgnoringOtherApps(true);if(p.runModal!=1)return '';const u=p.URLs,r=[];for(let i=0;i<u.count;i++)r.push(ObjC.unwrap(u.objectAtIndex(i).path));return r.join('\\n')}`
@@ -690,6 +697,7 @@ async function allega($: EngineInterface) {
     const scelti = u.exitCode === 0 ? u.stdout.split(/\r?\n/).map(x => x.trim().replace(/\\/g, '/')).filter(x => x && !x.includes('"')) : []
     if (!scelti.length || fermo !== messaggioFermo || scelta || (await stato($)).fase !== 'aperto') return
     aggiunti = [...new Set([...aggiunti, ...scelti])]
+    daSpiegare = scelti.at(-1)!
     const prima = fogli
     media = [...base.media]
     quanti = base.media.length + await leggiAllegati($, [...base.file, ...aggiunti], base.peso)
@@ -698,7 +706,7 @@ async function allega($: EngineInterface) {
 }
 
 async function trattieni($: EngineInterface, e: any, next: (e: any) => Promise<any>, { avviso, blocchi, file: scelti, corpo: scritto }: ReturnType<typeof apri>) {
-  media = []; scelta = undefined; aggiunti = []; messaggioFermo++
+  media = []; scelta = undefined; aggiunti = []; daSpiegare = ''; messaggioFermo++
   const chiave = scritto.trim()
   await update($, bolle, (b: Record<string, string>) => { const { [chiave]: _, ...resto } = b; return resto })
   // Long pastes become placeholders as in the terminal: the coach reads the text, and if it is huge it does not
@@ -752,6 +760,7 @@ async function trattieni($: EngineInterface, e: any, next: (e: any) => Promise<a
 export const register: Register = (on, options) => {
   opzioneLingua = String((options as any)?.language ?? 'auto')
   registro = (options as any)?.history === true
+  usaMemoria = (options as any)?.memory === true
   // The prompt box tells whether there is a draft; the button itself waits 1.5 s from the last keystroke.
   // Keystrokes arrive as prompt.edit, clears and fills as prompt.change.
   on('prompt.edit', async ($, e, next) => {
@@ -1031,7 +1040,7 @@ export const register: Register = (on, options) => {
               {/* Two rows: with only one the app uses a narrow field. Its gray veil and the active field's blue border cannot be removed: the white underneath brings the veil back to the card's gray, the clipping hides the border. */}
               <Box flexDirection="column" overflow="hidden">
                 <Box flexDirection="column" marginX={-0.85} marginY={-0.15} backgroundColor={BIANCO}>
-                  <Input key={`nota${note}`} rows={2} {...(note > 0 ? { autoFocus: true as const } : {})} placeholder={aggiunti.length ? T('Scrivi al coach cosa fare con {0}', corto(nomeDi(aggiunti.at(-1)!))) : T('Scrivi al coach cosa cambiare')} value=""
+                  <Input key={`nota${note}`} rows={2} {...(note > 0 ? { autoFocus: true as const } : {})} placeholder={daSpiegare ? T('Scrivi al coach cosa fare con {0}', corto(nomeDi(daSpiegare))) : T('Scrivi al coach cosa cambiare')} value=""
                     onSubmit={(v: string) => { if (v.trim() !== '') void nota($, v) }} />
                 </Box>
               </Box>

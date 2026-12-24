@@ -1,6 +1,6 @@
 {
   "name": "coach",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Rewrites your prompt before Claude sees it: reads your attachments, keeps the edit history, and sends only when you say so.",
   "author": {
     "name": "Salvatore Pascuzzi"
@@ -29,6 +29,12 @@
       "type": "boolean",
       "title": "Local history",
       "description": "Keep drafts, notes, proposals and votes in ~/.claude/coach-dati, on this computer only.",
+      "default": false
+    },
+    "memory": {
+      "type": "boolean",
+      "title": "Read Claude's memory",
+      "description": "Let the coach read the index of Claude Code's memory and up to three notes when the draft needs them.",
       "default": false
     }
   }

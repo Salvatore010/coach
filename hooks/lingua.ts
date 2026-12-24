@@ -8,6 +8,7 @@ export const EN: Record<string, string> = {
   'nome': 'name', 'percorso': 'path', 'SESSIONE': 'SESSION', 'CARTELLA': 'FOLDER', 'MODELLO': 'MODEL', 'SKILL': 'SKILLS', 'ALLEGATI': 'ATTACHMENTS', 'UTENTE': 'USER', 'ASSISTENTE': 'ASSISTANT',
   "NOTE DELL'UTENTE": 'USER NOTES',
   '(chat non disponibile)': '(chat not available)',
+  "La lettura della memoria è spenta: qui l'indice MEMORY.md non c'è e le note di memoria non si possono chiedere. Puoi chiedere solo i progetti.": 'Reading memory is off: the MEMORY.md index is not here and memory notes cannot be requested. You can ask only for projects.',
   "immagine: tu non la vedi, Claude Code la allega all'invio": 'image: you cannot see it, Claude Code attaches it on send',
   'testo incollato che non riesco a leggerti': 'pasted text I could not read for you',
   'lo vedi qui sopra': 'shown above',
