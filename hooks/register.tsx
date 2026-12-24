@@ -18,7 +18,7 @@ const INDICE_MAX = 26000
 // only memory notes and project guide files. For long ones only the beginning is read.
 const FILE_MAX = 3, FILE_LUNGO = 16000
 const GUIDE = ['handoff.md', 'HANDOFF.md', 'docs/HANDOFF.md', 'docs/handoff.md', 'CLAUDE.md', 'AGENTS.md', 'README.md']
-const INIZIO: Coach = { fase: 'vuoto', bozza: '', righe: [], proposta: '', occupato: false, errore: '', richiesta: '', voto: '', inizio: 0, aggiunta: { n: 0, testo: '' }, app: false, tenuto: false, chiedi: false, armato: false, allegando: false, zona: 0, legge: false, letti: '' }
+const INIZIO: Coach = { fase: 'vuoto', bozza: '', righe: [], proposta: '', occupato: false, errore: '', richiesta: '', aggiunta: { n: 0, testo: '' }, app: false, tenuto: false, chiedi: false, armato: false, allegando: false, zona: 0, legge: false, letti: '' }
 const coach = atom({ plugin: 'coach', key: 'coach' } as const, INIZIO)
 // True when the app draws the area beside the prompt box, i.e. once the chat has started: the new chat page
 // only has the band above the prompt box (read in the code of app 19.56994.1).
@@ -45,10 +45,6 @@ let ultimoAvvio = 0
 // Increases with every accepted note: the window's field is cleared.
 let giroNota = 0
 
-// "auto": the language chosen in Claude Code, otherwise the system one. Decided once, below in stato(),
-// which every hook goes through.
-// Files in ~/.claude/coach-dati and diagnostic files are written only if the user turned on "history".
-let registro = false
 // Chat, rules, memory and project guides are read only if the person chose so: with the "context" option,
 // or with the button in the notice. The button saves to $.store: changing an option would reload the module,
 // and a held message would be lost.
@@ -57,6 +53,8 @@ async function accesa($: EngineInterface) {
   if (sempre) return true
   try { return (await $.store.get('lettura')) === true } catch { return false }
 }
+// "auto": the language chosen in Claude Code, otherwise the system's. Decided once, below in
+// stato(), which every hook goes through.
 let opzioneLingua = 'auto', lingua: Promise<void> | undefined
 async function decidiLingua($: EngineInterface) {
   let l = opzioneLingua
@@ -109,13 +107,10 @@ async function appunti($: EngineInterface) {
       : p === 'windows' ? [await diSistema($, POWERSHELL), '-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw']
       : null
     if (!argv) return ''
-    const t0 = Date.now()
     const r = await $.process.run(argv, { timeoutMs: 8000 })
-    ultimaLettura = `piattaforma: ${p}\nuscita: ${r.exitCode}\nms: ${Date.now() - t0}\nerrore: ${String(r.stderr ?? '').slice(0, 500)}`
     return r.exitCode === 0 ? r.stdout : ''
-  } catch (x) { ultimaLettura = `eccezione: ${String(x).slice(0, 500)}`; return '' }
+  } catch { return '' }
 }
-let ultimaLettura = ''
 
 // Each placeholder is tried only once: later the clipboard may hold something else.
 function cattura($: EngineInterface, testo: string) {
@@ -129,11 +124,6 @@ function cattura($: EngineInterface, testo: string) {
       const righe = Number(m[2] ?? 0)
       const buono = [t, t.replace(/\n$/, '')].find(x => x !== '' && (x.match(/\n/g) ?? []).length === righe && (righe > 0 || x.length > 800))
       if (buono !== undefined) incollati.set(Number(m[1]), buono)
-      // A failed read leaves the reason in ~/.claude/coach-ultimi-appunti.txt, for diagnosis.
-      else if (registro) void (async () => { try {
-        await $.fs.write(`${await casa($)}/.claude/coach-ultimi-appunti.txt`,
-          `${new Date().toISOString()}\nsegnaposto: ${m[0]}\n${ultimaLettura}\nletti: ${t.length} caratteri, ${(t.match(/\n/g) ?? []).length} a capo\n`)
-      } catch { /* diagnostics only */ } })()
     }
   })
 }
@@ -355,10 +345,9 @@ async function avvia($: EngineInterface, messaggio: string, nota = false) {
     ? [{ role: 'user', content: [...media, { type: 'text', text: `${allegati}\n\n${m}` }] }] as any : `${allegati}\n\n${m}`, maxTokens: TETTO, effort: EFFORT, timeoutMs: LIMITE_MS })
   let r = await chiama(messaggio)
   if (giro !== ultimoAvvio) return
-  let letti: string[] = [], tokenScelta = 0
+  let letti: string[] = []
   const elenco = r.isAnswered && !messaggio.includes(`<${T('file-letti')}>`) && !sezioni(r.text).proposta ? sezioni(r.text).file : ''
   if (elenco && r.isAnswered) {
-    tokenScelta = r.usage.output_tokens
     const f = await leggiRichiesti($, elenco, legge)
     letti = f.letti.map(x => x.nome)
     const blocco = `<${T('file-letti')}>\n${f.letti.map(x => `<file ${T('nome')}="${x.nome}">\n${x.testo}\n</file>`).join('\n')}${f.mancanti.length ? `\n${T('Non trovati o non ammessi: {0}', f.mancanti.join(', '))}` : ''}\n</${T('file-letti')}>`
@@ -380,7 +369,7 @@ async function avvia($: EngineInterface, messaggio: string, nota = false) {
   const attesi = new Set([c.bozza, ...c.righe.filter(x => x.chi === 'tu').map(x => x.testo)].flatMap(t => [...(perIlCoach(t).split(`\n<${T('allegato')} `)[0] ?? '').matchAll(SEGNAPOSTO)].map(m => m[0])))
   const persi = [...attesi].filter(x => !s.proposta.includes(x))
   if (persi.length) s.proposta = `${s.proposta}\n\n${persi.join('\n')}`
-  const riga: Riga = { chi: 'coach', testo: JSON.stringify({ ...s, chiamata: { modello: r.model ?? '', effort: EFFORT, token: r.usage.output_tokens, tokenScelta, file: letti } }) }
+  const riga: Riga = { chi: 'coach', testo: JSON.stringify(s) }
   if (c.fase === 'lavoro') {
     // On opening, the draft leaves the prompt box, which now writes to the coach. Images stay: Claude Code drops
     // an image as soon as its placeholder leaves the box (measured). In the app only the text leaves: attachments
@@ -467,7 +456,7 @@ async function migliora($: EngineInterface, app = false, testo?: string, tenuto 
   const skill = comandi.filter(c => c.source !== 'builtin').map(c => c.name).join(', ')
   const messaggio = `<${T('bozza')}>\n${perIlCoach(bozza)}\n</${T('bozza')}>\n${T('SESSIONE')}: ${sessione}\n${T('CARTELLA')}: ${cartella}\n${T('MODELLO')}: ${modello}\n${T('SKILL')}: ${skill}${media.length ? `\n${T('ALLEGATI')}: ${media.length}${T(', li vedi qui sopra. Guardali per capire la richiesta: partiranno insieme al prompt, che può citarli come «immagine allegata».')}` : ''}${fogli}`
   mostrate.clear()
-  await update($, coach, (c: Coach): Coach => ({ ...c, fase: 'lavoro', bozza, errore: '', richiesta: messaggio, voto: '', inizio: Date.now(), app, tenuto, chiedi: false, legge, letti: '' }))
+  await update($, coach, (c: Coach): Coach => ({ ...c, fase: 'lavoro', bozza, errore: '', richiesta: messaggio, app, tenuto, chiedi: false, legge, letti: '' }))
   void avvia($, messaggio).catch(x => errore($, String(x).slice(0, 200)))
 }
 
@@ -478,38 +467,9 @@ async function suWindows($: EngineInterface) {
   return windows
 }
 
-// A closed round becomes a line in ~/.claude/coach-dati/giri.jsonl, only on this PC (drafts may contain
-// private things). Read then rewrite: two sessions closing at the same instant may lose a line, accepted.
-async function registraGiro($: EngineInterface, c: Coach, esito: 'usato' | 'chiuso') {
-  if (!registro) return
-  try {
-    const home = await casa($)
-    const [info, cwd] = await Promise.all([$.session.info(), $.session.cwd()])
-    const d = new Date(), z = (n: number) => String(n).padStart(2, '0')
-    const coachRighe = c.righe.filter(r => r.chi === 'coach' && r.testo.startsWith('{'))
-    const giro = {
-      data: `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`,
-      pc: info.platform ?? '',
-      cartella: cwd.replace(/\\/g, '/').replace(home, '~'),
-      bozza: c.bozza,
-      note: c.righe.filter(r => r.chi === 'tu').map(r => r.testo),
-      proposte: coachRighe.map(r => (JSON.parse(r.testo) as { proposta: string }).proposta),
-      // Model, effort and tokens of each proposal: 'sonnet' changes version on its own.
-      chiamate: coachRighe.map(r => (JSON.parse(r.testo) as { chiamata?: object }).chiamata ?? null),
-      voto: c.voto || null,
-      esito,
-      secondi: c.inizio ? Math.round((Date.now() - c.inizio) / 1000) : null,
-    }
-    const file = `${home}/.claude/coach-dati/giri.jsonl`
-    const prima = await leggi($, file, 50_000_000)
-    await $.fs.write(file, `${prima}${JSON.stringify(giro)}\n`)
-  } catch { /* logging must never block the coach */ }
-}
-
 async function chiudi($: EngineInterface) {
   const c = await stato($)
   ultimoAvvio++
-  void registraGiro($, c, 'chiuso')
   if (c.tenuto) scelta = {}
   else await $.prompt.fill({ text: (c.app ? menzioni() : '') + c.bozza })
   await update($, coach, (): Coach => ({ ...INIZIO, fase: c.bozza.trim() ? 'pronto' : 'vuoto' }))
@@ -543,11 +503,10 @@ async function usa($: EngineInterface) {
   if (c.fase !== 'aperto' || c.occupato || !c.proposta) return
   await update($, coach, (): Coach => INIZIO)
   const proposta = await soloScelti($, c, c.proposta)
-  if (c.tenuto) { scelta = { testo: proposta }; void registraGiro($, c, 'usato'); return }
+  if (c.tenuto) { scelta = { testo: proposta }; return }
   // In the app a mod cannot send attachments: the prompt replaces the draft and goes out with the user's
   // Enter, which sends them together.
   if (c.app) {
-    void registraGiro($, c, 'usato')
     const f = await $.prompt.fill({ text: menzioni() + proposta })
     if (!f.isFilled) {
       await $.ui.copy({ text: menzioni() + proposta, surface: 'desktop' })
@@ -557,7 +516,6 @@ async function usa($: EngineInterface) {
   }
   // Remove the filler space, or dictation would no longer start after sending.
   if ((await $.prompt.read()).text === PIENO) await $.prompt.fill({ text: '' })
-  void registraGiro($, c, 'usato')
   await letture
   // A plugin's prompt is sent without images or pasted text: only the user's send attaches those. If the text of
   // every placeholder is known it is substituted, otherwise the prompt goes to the main prompt box, where
@@ -581,19 +539,6 @@ async function usa($: EngineInterface) {
   $.clock.after(80, () => { void manda($, pieno, proposta) })
 }
 
-// The toast truncates the reason: the full one goes to ~/.claude/coach-ultimo-rifiuto.txt
-// (a refusal "after /resume" that was not reproduced in testing).
-async function registraRifiuto($: EngineInterface, tipo: string, motivo: string) {
-  if (!registro) return
-  try {
-    const info = await $.session.info()
-    const d = new Date(), z = (n: number) => String(n).padStart(2, '0')
-    const quando = `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`
-    await $.fs.write(`${await casa($)}/.claude/coach-ultimo-rifiuto.txt`,
-      `quando: ${quando}\ntipo: ${tipo}\nmotivo: ${motivo}\npiattaforma: ${info.platform ?? ''}\ntrascrizione: ${info.transcriptPath}\n`)
-  } catch { /* logging must never block the coach */ }
-}
-
 // `campo` is what goes back to the prompt box if Claude Code refuses: with placeholders, not expanded text.
 async function manda($: EngineInterface, testo: string, campo = testo) {
   // Several skills in a row (/one /two text): command.run loads only the first, the user's Enter loads all
@@ -610,22 +555,20 @@ async function manda($: EngineInterface, testo: string, campo = testo) {
     $.ui.toast(T('Il prompt ha immagini o testi incollati che solo il tuo invio allega: è nel campo, premi Invio.'), { timeoutMs: 15000 })
     return
   }
-  let motivo = '', tipo = ''
+  let motivo = ''
   try {
     // Text starting with /name must be run as a command: prompt.submit refuses it.
     const comando = COMANDO.exec(testo)
     if (comando) await $.command.run({ command: comando[1]!, args: comando[2] ?? '' })
     else {
       const r = await $.prompt.submit({ text: testo, asUser: true })
-      if (typeof r.drop === 'string') { motivo = r.drop || T('rifiutato da Claude Code'); tipo = 'drop' }
+      if (typeof r.drop === 'string') { motivo = r.drop || T('rifiutato da Claude Code') }
     }
   } catch (err) {
     motivo = err instanceof Error ? err.message : String(err)
-    tipo = 'errore'
   }
   if (!motivo) return
   await $.prompt.fill({ text: campo })
-  void registraRifiuto($, tipo, motivo)
   // The Stop reason arrives in English ("the session was stopped…", measured).
   $.ui.toast(/stopped/i.test(motivo)
     ? T("Dopo un'interruzione Claude Code aspetta un tuo invio: il prompt è nel campo, premi Invio.")
@@ -678,11 +621,7 @@ async function nota($: EngineInterface, v: string) {
   void avvia($, messaggioDi(await stato($)), true).catch(x => errore($, String(x).slice(0, 200)))
 }
 
-// Vote thumb, drawn: ▲ and ▼ were unclear in the app. The chosen one is filled.
-// 32x30: the margin is in the drawing, so the whole button is clickable. Chosen: dark background as in mockup.
-const pollice = (giu: boolean, scelto: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" fill="none" stroke="${scelto ? '#ffffff' : '#808080'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${scelto ? '<rect width="32" height="30" rx="7" fill="#1f1f1f" stroke="none"/>' : ''}<g transform="translate(7 6) scale(.75)${giu ? ' rotate(180 12 12)' : ''}"><path d="M7 11v9H4v-9zM7 11l4-7c1.4 0 2.3 1 2.1 2.4L12.6 10H18c1.3 0 2.2 1.2 1.9 2.4l-1.5 6c-.3 1-1.1 1.6-2.1 1.6H7"/></g></svg>`
-
-// Paperclip and the "i" of the notice, drawn like the thumbs: same grey and same size.
+// Paperclip and the "i" of the notice, drawn; 32x30: the margin is in the drawing, so the whole button can be clicked.
 const graffetta = (acceso: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" fill="none" stroke="${acceso ? '#ffffff' : '#808080'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${acceso ? '<rect width="32" height="30" rx="7" fill="#1f1f1f" stroke="none"/>' : ''}<g transform="translate(7 6) scale(.75)"><path d="M21 11.5l-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8l8.9-8.8a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.8a1.83 1.83 0 0 1-2.6-2.6l8.2-8.1"/></g></svg>`
 const INFO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#c3623d" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg>'
 
@@ -794,7 +733,6 @@ async function trattieni($: EngineInterface, e: any, next: (e: any) => Promise<a
 
 export const register: Register = (on, options) => {
   opzioneLingua = String((options as any)?.language ?? 'auto')
-  registro = (options as any)?.history === true
   sempre = (options as any)?.context === true
   // The prompt box tells whether there is a draft; the button itself waits 1.5 s from the last keystroke.
   // Keystrokes arrive as prompt.edit, clears and fills as prompt.change.
@@ -905,7 +843,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.message', async ($, e) => {
-    const d = e.data as { apri?: boolean; pronto?: boolean; nota?: string; scrivo?: boolean; voto?: 'buona' | 'scarsa'; app?: 'migliora' | 'annulla'; lettura?: boolean }
+    const d = e.data as { apri?: boolean; pronto?: boolean; nota?: string; scrivo?: boolean; app?: 'migliora' | 'annulla'; lettura?: boolean }
     if (!d || typeof d !== 'object') return {}
     if (typeof d.lettura === 'boolean') { await lettura($, d.lettura); return {} }
     if (d.app === 'migliora') { await premuto($); return {} }
@@ -913,12 +851,6 @@ export const register: Register = (on, options) => {
     // From the window's field: every keystroke scrolls it back into view, Enter sends the note.
     if (d.scrivo) { await $.ui.scroll({ to: { key: 'nota' }, block: 'nearest' }); return {} }
     if (typeof d.nota === 'string') { await nota($, d.nota); return {} }
-    // One vote for the whole round: the other symbol changes it, the same one removes it.
-    if (d.voto === 'buona' || d.voto === 'scarsa') {
-      const v = d.voto
-      await update($, coach, (x: Coach): Coach => x.fase === 'aperto' ? { ...x, voto: x.voto === v ? '' : v } : x)
-      return {}
-    }
     const c = await stato($)
     if (!d.apri) return {}
     if (c.fase === 'aperto') await chiudi($)
@@ -1008,11 +940,6 @@ export const register: Register = (on, options) => {
       const cornice = (k: string, dentro: any, acceso = false, icona = false) => (
         <Box key={`c-${k}`} borderStyle="single" borderColor={acceso ? 'claude' : 'promptBorderShimmer'} backgroundColor={acceso ? 'claude' : BIANCO} paddingX={icona ? 0 : 0.3} paddingY={icona ? 0 : 0.5}>{dentro}</Box>
       )
-      const voto = (v: 'buona' | 'scarsa') => cornice(v,
-        <Button key={v} plain label={T(v === 'buona' ? 'Proposta buona' : 'Proposta scarsa')}
-          onPress={async () => { await update($, coach, (x: Coach): Coach => ({ ...x, voto: x.voto === v ? '' : v })) }}>
-          <Svg source={pollice(v === 'scarsa', c.voto === v)} alt={T(v === 'buona' ? 'Proposta buona' : 'Proposta scarsa')} width={32} height={30} />
-        </Button>, false, true)
       const cambiato = s.cambiato ? <Text key="cambiato" size="footnote" color="inactive">{T('Cambiato: {0}', unita(s.cambiato))}</Text> : null
       // In the app only a multi-line field scrolls by itself: prompt and history live there, so the button row and
       // the edit field stay put. The latest version is on top, the earlier ones below in reverse order.
@@ -1050,7 +977,6 @@ export const register: Register = (on, options) => {
             </Box>
             {c.occupato ? null : (
               <Box flexDirection="row" alignItems="center" gap="sm">
-                {registro ? voto('buona') : null}{registro ? voto('scarsa') : null}
                 {cornice('allega', <Button key="allega" plain label={T('Allega file')} onPress={() => { void allega($) }}><Svg source={graffetta(c.allegando)} alt={T('Allega file')} width={32} height={30} /></Button>, false, true)}
                 {cornice('chiudi', <Button key="chiudi" plain onPress={async () => { await chiudi($) }}>{T('Chiudi')}</Button>)}
                 {cornice('usa', <Button key="usa" plain label={T('Usa')} onPress={async () => { await usa($) }}><Text weight="semibold" color="inverseText">{T('Usa')}</Text></Button>, true)}
@@ -1161,13 +1087,7 @@ export const register: Register = (on, options) => {
           {c.occupato ? <Client key="girando" module="./girando.tsx" props={{ testo: T('Riscrivo…'), windows: await suWindows($) }} /> : null}
         </Box>
         <Box key="sotto" flexDirection="column" width={dentro}>
-          {/* The vote sits on the right of the line above the field, which the mod always keeps in view. */}
-          <Box key="linea" flexDirection="row" width={dentro}>
-            {registro ? <Text color="#505050">{`${'─'.repeat(Math.max(0, dentro - 9))} `}</Text> : <Text color="#505050">{'─'.repeat(dentro)}</Text>}
-            {registro ? <Client key="su" module="./voto.tsx" props={{ simbolo: '▲', valore: 'buona', scelto: c.voto === 'buona' }} /> : null}
-            {registro ? <Client key="giu" module="./voto.tsx" props={{ simbolo: '▼', valore: 'scarsa', scelto: c.voto === 'scarsa' }} /> : null}
-            {registro ? <Text color="#505050">{' ─'}</Text> : null}
-          </Box>
+          <Text key="linea" color="#505050">{'─'.repeat(dentro)}</Text>
           {/* The mod's own field (campo.tsx) instead of Input, which truncated text with "…". */}
           <Box key="riga" flexDirection="row" width={dentro}>
             <Box width={2} flexShrink={0}><Text>❯ </Text></Box>

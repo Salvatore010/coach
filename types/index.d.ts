@@ -14,10 +14,6 @@ export type Coach = {
   errore: string
   // The message the coach started with: notes start again from here, with the previous prompt.
   richiesta: string
-  // The single vote of the round (▲ good, ▼ poor), empty if not given.
-  voto: '' | 'buona' | 'scarsa'
-  // When the round started (ms), for the seconds in the log.
-  inizio: number
   // A paste that reached the main prompt box with the window open: n increases, campo.tsx inserts it.
   aggiunta: { n: number; testo: string }
   // Round opened from the desktop app: there notes are typed in Claude's prompt box.

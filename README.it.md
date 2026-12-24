@@ -94,7 +94,6 @@ Se il coach non risponde, fermalo e manda il messaggio senza `coach`: Claude lav
 | Opzione | Valori | Di partenza |
 |---|---|---|
 | `language` | `auto`, `English`, `Italiano` | `auto`: la lingua di Claude Code, poi quella del sistema |
-| `history` | acceso, spento | spento. Acceso, conserva bozze, note, proposte e voti su questo computer |
 | `context` | acceso, spento | spento. Acceso, legge chat, regole, memoria e progetti senza mostrare l'avviso |
 
 Per cambiarle scrivi `/plugin` in una sessione del terminale, apri **Installed**, scegli coach, poi **Configure options**. Dopo apri una chat nuova. L'app usa le stesse impostazioni.

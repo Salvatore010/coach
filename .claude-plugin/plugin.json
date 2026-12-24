@@ -1,7 +1,7 @@
 {
   "name": "coach",
-  "version": "1.0.9",
-  "description": "Rewrites your prompt before Claude sees it: reads your attachments, keeps the edit history, and sends only when you say so.",
+  "version": "1.0.10",
+  "description": "Rewrites your prompt before Claude sees it: reads your attachments, keeps every version in the card, and sends only when you say so.",
   "author": {
     "name": "Salvatore Pascuzzi"
   },
@@ -24,12 +24,6 @@
         "Italiano"
       ],
       "default": "auto"
-    },
-    "history": {
-      "type": "boolean",
-      "title": "Local history",
-      "description": "Keep drafts, notes, proposals and votes in ~/.claude/coach-dati, on this computer only.",
-      "default": false
     },
     "context": {
       "type": "boolean",

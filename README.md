@@ -94,7 +94,6 @@ If the coach does not answer, stop it and send the message without `coach`: Clau
 | Option | Values | Default |
 |---|---|---|
 | `language` | `auto`, `English`, `Italiano` | `auto`: your Claude Code language, then the system's |
-| `history` | on, off | off. When on, keeps drafts, notes, proposals and votes on this computer |
 | `context` | on, off | off. When on, reads chat, rules, memory and projects without showing the notice |
 
 To change them, run `/plugin` in a terminal session, open **Installed**, choose coach, then **Configure options**. Open a new chat afterwards. The desktop app uses the same settings.

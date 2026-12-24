@@ -26,7 +26,7 @@ In the terminal it also reads the clipboard right after you paste a long text, b
 
 ## Written on your computer
 
-By default nothing you write. Your choice to turn reading on or off is saved in Claude Code's own storage for plugins. With the `history` option on: drafts, notes, proposals and votes in `~/.claude/coach-dati/giri.jsonl`, plus two small diagnostic files in `~/.claude`. They never leave your computer. Delete them whenever you like.
+Only your choice to turn reading on or off, in Claude Code's own storage for plugins. Drafts, notes, proposals and answers are never saved to a file by Coach. If you used the `history` option of version 1.0.9 or earlier, its files are still on your computer: delete `~/.claude/coach-dati`, `~/.claude/coach-ultimi-appunti.txt` and `~/.claude/coach-ultimo-rifiuto.txt` whenever you like.
 
 ## Programs it runs
 

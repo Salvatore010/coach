@@ -41,7 +41,6 @@ export const EN: Record<string, string> = {
   'Scegli i file per il coach': 'Choose files for the coach', 'Allega': 'Attach', 'Allega file': 'Attach files', 'Chiudi': 'Close', 'Usa': 'Use', 'Annulla': 'Cancel', 'Riprova': 'Retry', 'Migliora': 'Improve',
   'riscrivo…': 'rewriting…', 'Riscrivo…': 'Rewriting…', 'premi Invio': 'press Enter',
   'Scrivi qui la richiesta e premi Invio': 'Write your request here and press Enter',
-  'Proposta buona': 'Good proposal', 'Proposta scarsa': 'Poor proposal',
   'Cambiato: {0}': 'Changed: {0}', 'Domande: {0}': 'Questions: {0}', 'Versione {0}': 'Version {0}', 'La tua modifica {0}: {1}': 'Your change {0}: {1}',
   '(lo legge Claude)': '(Claude will read it)', '1 immagine': '1 image', '{0} immagini': '{0} images', 'Aggiunto ': 'Added ',
   'Il coach non vede i file già nel campo di Claude: aggiungili con la graffetta.': 'The coach cannot see files already in the prompt box: add them with the paperclip.',
