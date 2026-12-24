@@ -28,13 +28,20 @@ In the desktop app:
 
 ## Install
 
-In a terminal session:
+**Recommended**, from your terminal (outside a session):
 
 ```
-/plugin install coach --marketplace Salvatore010/coach
+claude plugin marketplace add Salvatore010/coach
+claude plugin install coach@coach --config context=true
 ```
 
-In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `Salvatore010/coach`, then **Add plugin**. Open a new chat.
+`context=true` lets Coach read the recent chat, your personal rules, Claude Code's memory and project guide files, so its proposals fit your work better. Without it, Coach starts with this reading off and a notice in the card lets you turn it on.
+
+Open a new chat afterwards. On the same computer, Coach also appears in the Code tab of the desktop app.
+
+From the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `Salvatore010/coach`, then **Add plugin**. Open a new chat. Reading starts off: turn it on from the card.
+
+Install Coach from one place only. Two copies, for example from GitHub and from Claude's directory, have separate settings.
 
 Updates from GitHub marketplaces are off by default: turn them on in `/plugin`, **Marketplaces**.
 
@@ -46,7 +53,7 @@ Updates from GitHub marketplaces are off by default: turn them on in `/plugin`, 
 2. Read the proposal. To change it, write in the card's field and press Enter.
 3. Press **Use** to send it, or **Close** to get your own text back.
 
-After the first message you can press **improve** above the prompt box, then Enter. If Claude is working, the card opens at once and **Use** puts the new prompt in the prompt box. **Attach** adds files while the card is open.
+After the first message you can press **improve** above the prompt box, then Enter. If Claude is working, the card opens at once and **Use** puts the new prompt in the prompt box. The paperclip adds files while the card is open.
 
 **Terminal**
 
@@ -88,15 +95,17 @@ If the coach does not answer, stop it and send the message without `coach`: Clau
 |---|---|---|
 | `language` | `auto`, `English`, `Italiano` | `auto`: your Claude Code language, then the system's |
 | `history` | on, off | off. When on, keeps drafts, notes, proposals and votes on this computer |
-| `memory` | on, off | off. When on, reads the index of Claude Code's memory and, if the draft needs them, up to three notes |
+| `context` | on, off | off. When on, reads chat, rules, memory and projects without showing the notice |
 
 To change them, run `/plugin` in a terminal session, open **Installed**, choose coach, then **Configure options**. Open a new chat afterwards. The desktop app uses the same settings.
+
+With `context` off, the card shows a notice: **Turn on** starts the reading and rewrites the proposal at once, **Turn off** stops it. Your choice is saved on this computer.
 
 ## Privacy and usage
 
 Each proposal is one call to Claude Sonnet, sometimes two, and counts toward your plan's usage.
 
-To write it, Coach reads your draft, the files you attach, the recent messages of the current chat and your personal rules. If the draft mentions a project it does not know, it can also read that project's guide file. It reads Claude's memory only if you turn `memory` on. All of it goes to Claude through Claude Code, with your account, and nowhere else.
+To write it, Coach reads your draft, your notes and the files you attach. Only if you turn reading on does it also use the recent messages of the current chat, your personal rules, Claude Code's memory and, when needed, project guide files. All of it goes to Claude through Claude Code, with your account, and nowhere else.
 
 [PRIVACY.md](PRIVACY.md) lists exactly what is read, sent and written, and the programs Coach runs.
 

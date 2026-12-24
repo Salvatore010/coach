@@ -5,19 +5,20 @@ Coach has no server and no analytics. It makes no network requests of its own: i
 ## Read and sent to the model for each proposal
 
 - your draft, your notes and the files you attached (up to five)
-- the last 40 messages of the current chat, up to 40,000 characters
-- your personal rules: `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md`
-- up to three project guide files (`CLAUDE.md`, `README.md` and similar), only when the draft mentions a project the chat does not explain
 - the name of the session's model, its folder and the names of your installed skills
 
-## Claude's memory: off unless you turn it on
+## Chat, rules, memory and projects: off unless you turn them on
 
-With the `memory` option off, which is the default, Coach does not open Claude Code's memory folder. With it on, each proposal also sends:
+By default Coach opens none of these. If you press **Turn on** in the card, or set the `context` option, each proposal also sends:
 
+- the last 40 messages of the current chat, up to 40,000 characters
+- your personal rules: `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md`
 - the index of Claude Code's memory (`MEMORY.md`)
-- memory notes, only when the draft mentions something the chat does not explain, and never more than three files in total, guide files included
+- memory notes and project guide files (`CLAUDE.md`, `README.md` and similar), only when the draft mentions something the chat does not explain, and never more than three files in total
 
-Notes listed in a file named `_indice-riservato.md` in that folder are never read. To change the option, run `/plugin`, open **Installed**, choose coach, then **Configure options**.
+Notes listed in a file named `_indice-riservato.md` in the memory folder are never read.
+
+To stop, press **Turn off** in the card. If you turned it on with the `context` option, run `/plugin`, open **Installed**, choose coach, then **Configure options**.
 
 ## Clipboard
 
@@ -25,7 +26,7 @@ In the terminal it also reads the clipboard right after you paste a long text, b
 
 ## Written on your computer
 
-Nothing by default. With the `history` option on: drafts, notes, proposals and votes in `~/.claude/coach-dati/giri.jsonl`, plus two small diagnostic files in `~/.claude`. They never leave your computer. Delete them whenever you like.
+By default nothing you write. Your choice to turn reading on or off is saved in Claude Code's own storage for plugins. With the `history` option on: drafts, notes, proposals and votes in `~/.claude/coach-dati/giri.jsonl`, plus two small diagnostic files in `~/.claude`. They never leave your computer. Delete them whenever you like.
 
 ## Programs it runs
 

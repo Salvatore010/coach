@@ -18,7 +18,7 @@ const INDICE_MAX = 26000
 // only memory notes and project guide files. For long ones only the beginning is read.
 const FILE_MAX = 3, FILE_LUNGO = 16000
 const GUIDE = ['handoff.md', 'HANDOFF.md', 'docs/HANDOFF.md', 'docs/handoff.md', 'CLAUDE.md', 'AGENTS.md', 'README.md']
-const INIZIO: Coach = { fase: 'vuoto', bozza: '', righe: [], proposta: '', occupato: false, errore: '', richiesta: '', voto: '', inizio: 0, aggiunta: { n: 0, testo: '' }, app: false, tenuto: false, chiedi: false, armato: false, allegando: false, zona: 0 }
+const INIZIO: Coach = { fase: 'vuoto', bozza: '', righe: [], proposta: '', occupato: false, errore: '', richiesta: '', voto: '', inizio: 0, aggiunta: { n: 0, testo: '' }, app: false, tenuto: false, chiedi: false, armato: false, allegando: false, zona: 0, legge: false, letti: '' }
 const coach = atom({ plugin: 'coach', key: 'coach' } as const, INIZIO)
 // True when the app draws the area beside the prompt box, i.e. once the chat has started: the new chat page
 // only has the band above the prompt box (read in the code of app 19.56994.1).
@@ -49,8 +49,14 @@ let giroNota = 0
 // which every hook goes through.
 // Files in ~/.claude/coach-dati and diagnostic files are written only if the user turned on "history".
 let registro = false
-// The index and notes of Claude's memory are opened only if the person turned on "memory".
-let usaMemoria = false
+// Chat, rules, memory and project guides are read only if the person chose so: with the "context" option,
+// or with the button in the notice. The button saves to $.store: changing an option would reload the module,
+// and a held message would be lost.
+let sempre = false
+async function accesa($: EngineInterface) {
+  if (sempre) return true
+  try { return (await $.store.get('lettura')) === true } catch { return false }
+}
 let opzioneLingua = 'auto', lingua: Promise<void> | undefined
 async function decidiLingua($: EngineInterface) {
   let l = opzioneLingua
@@ -189,7 +195,6 @@ async function regole($: EngineInterface, home: string) {
 // The memory index the session loads: the home project folder (C:\Users\salva becomes C--Users-salva),
 // otherwise the one next to the transcript.
 async function indiceMemoria($: EngineInterface, home: string) {
-  if (!usaMemoria) return { cartella: '', testo: '' }
   const cartella = `${home}/.claude/projects/${home.replace(/[^A-Za-z0-9]/g, '-')}/memory`
   const prima = await leggi($, `${cartella}/MEMORY.md`, INDICE_MAX)
   if (prima) return { cartella, testo: prima }
@@ -229,13 +234,15 @@ async function percorsoVero($: EngineInterface, file: string, base: string) {
 // The model proposes the paths, so they are checked here: a note is a .md file name in the memory folder,
 // never a private one; a project is a visible folder inside home or the working folder, and only the first
 // guide file found in it is read.
-async function leggiRichiesti($: EngineInterface, elenco: string) {
+async function leggiRichiesti($: EngineInterface, elenco: string, legge: boolean) {
+  const letti: Array<{ nome: string; testo: string }> = [], mancanti: string[] = []
+  const voci = [...elenco.matchAll(/^\s*[-*]\s*(memoria|progetto|memory|project)\s*:\s*`?([^`\n]+?)`?\s*$/gim)].slice(0, FILE_MAX)
+  // With reading off nothing is opened, even if the model asks for it.
+  if (!legge) return { letti, mancanti: voci.map(v => v[2]!) }
   const home = await casa($)
   const { cartella } = await indiceMemoria($, home)
   const lavoro = (await $.session.cwd()).replace(/\\/g, '/').replace(/\/$/, '')
-  const note = cartella ? await noteLeggibili($, cartella) : new Set<string>()
-  const letti: Array<{ nome: string; testo: string }> = [], mancanti: string[] = []
-  const voci = [...elenco.matchAll(/^\s*[-*]\s*(memoria|progetto|memory|project)\s*:\s*`?([^`\n]+?)`?\s*$/gim)].slice(0, FILE_MAX)
+  const note = await noteLeggibili($, cartella)
   for (const [, tipo, grezzo] of voci) {
     const v = grezzo!.replace(/\\/g, '/').replace(/\/+$/, '')
     let nome = v, testo = ''
@@ -259,22 +266,22 @@ async function leggiRichiesti($: EngineInterface, elenco: string) {
   return { letti, mancanti }
 }
 
-async function contesto($: EngineInterface) {
+async function contesto($: EngineInterface, legge: boolean) {
   const home = await casa($), testi = `${$.plugin.root}/testi/${inglese() ? 'en-' : ''}`
   const [istruzioni, chiamata, linee, regoleTesto, memoria, messaggi] = await Promise.all([
     leggi($, `${testi}istruzioni.md`),
     leggi($, `${testi}chiamata.md`),
     leggi($, `${testi}linee-guida.md`),
-    regole($, home),
-    indiceMemoria($, home),
-    $.session.messages({ last: 40 }),
+    legge ? regole($, home) : '',
+    legge ? indiceMemoria($, home) : { cartella: '', testo: '' },
+    legge ? $.session.messages({ last: 40 }) : [],
   ])
   const chat = 'deny' in messaggi ? T('(chat non disponibile)')
     : messaggi.map(m => `${m.role === 'user' ? T('UTENTE') : T('ASSISTENTE')}: ${m.text.slice(0, 3000)}`).join('\n').slice(-40000)
   const sistema = istruzioni.replace(/^---[\s\S]*?---\s*/, '') + `\n\n${chiamata.replace('{FILE_MAX}', String(FILE_MAX))}`
-    + (usaMemoria ? '' : `\n\n${T("La lettura della memoria è spenta: qui l'indice MEMORY.md non c'è e le note di memoria non si possono chiedere. Puoi chiedere solo i progetti.")}`)
+    + (legge ? '' : `\n\n${T("La lettura è spenta: qui non ci sono la chat, le regole, l'indice della memoria e le guide dei progetti, e non puoi chiedere file. Lavora con la bozza, le note e i file allegati, e scrivi subito la proposta. Ciò che manca e cambia il lavoro va in «Domande»; non scrivere che la chat è vuota.")}`)
   const blocco = (nome: string, x: string) => `<${T(nome)}>\n${x}\n</${T(nome)}>`
-  return { sistema, allegati: [blocco('linee-guida', linee), blocco('regole-gia-caricate', regoleTesto), ...(usaMemoria ? [blocco('indice-memoria-gia-caricato', memoria.testo)] : []), blocco('chat', chat)].join('\n') }
+  return { sistema, allegati: [blocco('linee-guida', linee), ...(legge ? [blocco('regole-gia-caricate', regoleTesto), blocco('indice-memoria-gia-caricato', memoria.testo), blocco('chat', chat)] : [])].join('\n') }
 }
 
 // Held message (the word "coach" in the app): images read on send and the user's choice.
@@ -342,7 +349,8 @@ let scelta: { testo?: string; guasto?: string } | undefined
 
 async function avvia($: EngineInterface, messaggio: string, nota = false) {
   const giro = ++ultimoAvvio
-  const { sistema, allegati } = await contesto($)
+  const { legge } = await stato($)
+  const { sistema, allegati } = await contesto($, legge)
   const chiama = (m: string) => $.model.complete({ model: 'sonnet', system: sistema, prompt: media.length
     ? [{ role: 'user', content: [...media, { type: 'text', text: `${allegati}\n\n${m}` }] }] as any : `${allegati}\n\n${m}`, maxTokens: TETTO, effort: EFFORT, timeoutMs: LIMITE_MS })
   let r = await chiama(messaggio)
@@ -351,13 +359,13 @@ async function avvia($: EngineInterface, messaggio: string, nota = false) {
   const elenco = r.isAnswered && !messaggio.includes(`<${T('file-letti')}>`) && !sezioni(r.text).proposta ? sezioni(r.text).file : ''
   if (elenco && r.isAnswered) {
     tokenScelta = r.usage.output_tokens
-    const f = await leggiRichiesti($, elenco)
+    const f = await leggiRichiesti($, elenco, legge)
     letti = f.letti.map(x => x.nome)
     const blocco = `<${T('file-letti')}>\n${f.letti.map(x => `<file ${T('nome')}="${x.nome}">\n${x.testo}\n</file>`).join('\n')}${f.mancanti.length ? `\n${T('Non trovati o non ammessi: {0}', f.mancanti.join(', '))}` : ''}\n</${T('file-letti')}>`
     r = await chiama(`${blocco}\n\n${messaggio}`)
     if (giro !== ultimoAvvio) return
     // Later notes start again from the request: the files read stay there and are not requested again.
-    await update($, coach, (x: Coach): Coach => ({ ...x, richiesta: `${blocco}\n\n${x.richiesta}` }))
+    await update($, coach, (x: Coach): Coach => ({ ...x, letti: `${blocco}\n\n` }))
   }
   const c = await stato($)
   if (c.fase !== 'lavoro' && c.fase !== 'aperto') return
@@ -390,7 +398,8 @@ async function avvia($: EngineInterface, messaggio: string, nota = false) {
     }
     await update($, coach, (x: Coach): Coach => ({ ...x, fase: 'aperto', bozza, righe: [riga], proposta: s.proposta, occupato: false }))
   } else {
-    daSpiegare = ''
+    // A rewrite without a note, after "Turn on", did not say what to do with the file: the invitation stays.
+    if (nota) daSpiegare = ''
     await update($, coach, (x: Coach): Coach => ({ ...x, righe: [...x.righe, riga], proposta: s.proposta, occupato: false }))
   }
 }
@@ -452,13 +461,13 @@ async function migliora($: EngineInterface, app = false, testo?: string, tenuto 
   if (!tenuto) { media = []; quanti = 0; aggiunti = []; daSpiegare = ''; scelta = undefined; messaggioFermo++; base = { media: [], peso: 0, file: app ? citati(bozza) : [] }; if (app) quanti = await leggiAllegati($, base.file); else { fogli = ''; illeggibili = [] } }
   // A paste just made: the clipboard is still being read.
   await letture
-  const [sessione, cartella, modello, comandi] = await Promise.all([
-    $.session.id(), $.session.cwd(), $.session.model(), $.command.list(),
+  const [sessione, cartella, modello, comandi, legge] = await Promise.all([
+    $.session.id(), $.session.cwd(), $.session.model(), $.command.list(), accesa($),
   ])
   const skill = comandi.filter(c => c.source !== 'builtin').map(c => c.name).join(', ')
   const messaggio = `<${T('bozza')}>\n${perIlCoach(bozza)}\n</${T('bozza')}>\n${T('SESSIONE')}: ${sessione}\n${T('CARTELLA')}: ${cartella}\n${T('MODELLO')}: ${modello}\n${T('SKILL')}: ${skill}${media.length ? `\n${T('ALLEGATI')}: ${media.length}${T(', li vedi qui sopra. Guardali per capire la richiesta: partiranno insieme al prompt, che può citarli come «immagine allegata».')}` : ''}${fogli}`
   mostrate.clear()
-  await update($, coach, (c: Coach): Coach => ({ ...c, fase: 'lavoro', bozza, errore: '', richiesta: messaggio, voto: '', inizio: Date.now(), app, tenuto, chiedi: false }))
+  await update($, coach, (c: Coach): Coach => ({ ...c, fase: 'lavoro', bozza, errore: '', richiesta: messaggio, voto: '', inizio: Date.now(), app, tenuto, chiedi: false, legge, letti: '' }))
   void avvia($, messaggio).catch(x => errore($, String(x).slice(0, 200)))
 }
 
@@ -633,6 +642,29 @@ async function alCampo($: EngineInterface, testo: string) {
   await $.ui.scroll({ to: { key: 'nota' }, block: 'nearest' })
 }
 
+// The request to send back to the coach: alone, or with the previous proposal and all the notes.
+function messaggioDi(c: Coach) {
+  const note = c.righe.filter(r => r.chi === 'tu').map(r => `${T("NOTE DELL'UTENTE")}: ${perIlCoach(r.testo)}`)
+  if (!note.length) return c.letti + c.richiesta
+  if (c.app && aggiunti.length) note.push(T('FILE AGGIUNTI DOPO LA BOZZA, da considerare nel prompt: {0}', aggiunti.map(nomeDi).join(', ')))
+  return `${c.letti}${c.richiesta}\n\n${T('La tua risposta precedente aveva questo prompt proposto:')}\n<${T('prompt-precedente')}>\n${c.proposta}\n</${T('prompt-precedente')}>\n${note.join('\n')}`
+}
+
+// "Turn on" saves the choice and rewrites at once with what it can now read; the previous proposal stays in the history.
+// "Turn off" applies from the next change: the proposal in view stays as it is.
+async function lettura($: EngineInterface, si: boolean) {
+  const c = await stato($)
+  if (sempre || c.legge === si) return
+  try { await $.store.set('lettura', si) } catch { $.ui.toast(T('La scelta non si è salvata: riprova.'), { timeoutMs: 8000 }); return }
+  await update($, coach, (x: Coach): Coach => ({ ...x, legge: si, letti: '', occupato: x.occupato || (si && x.fase === 'aperto') }))
+  if (!si || (c.fase !== 'lavoro' && c.fase !== 'aperto')) return
+  const d = await stato($)
+  // In the terminal the new proposal arrives below the old one: the window follows it.
+  const segui = async () => { try { if (!d.app && (await stato($)).fase === 'aperto') await $.ui.scroll({ to: { key: 'nota' }, block: 'nearest' }) } catch { /* only a convenience */ } }
+  await segui()
+  void avvia($, messaggioDi(d), d.righe.at(-1)?.chi === 'tu').then(segui).catch(x => errore($, String(x).slice(0, 200)))
+}
+
 // Enter in the coach's field: empty accepts the prompt, otherwise it is a note to apply.
 async function nota($: EngineInterface, v: string) {
   const c = await stato($)
@@ -640,16 +672,19 @@ async function nota($: EngineInterface, v: string) {
   if (v.trim() === '') { await usa($); return }
   if (c.occupato) return
   giroNota++
-  await update($, coach, (x: Coach): Coach => ({ ...x, occupato: true, righe: [...x.righe, { chi: 'tu', testo: v }] }))
+  const legge = await accesa($)
+  await update($, coach, (x: Coach): Coach => ({ ...x, occupato: true, legge, letti: legge ? x.letti : '', righe: [...x.righe, { chi: 'tu', testo: v }] }))
   await letture
-  const note = [...c.righe.filter(r => r.chi === 'tu').map(r => r.testo), v].map(t => `${T("NOTE DELL'UTENTE")}: ${perIlCoach(t)}`)
-  if (c.app && aggiunti.length) note.push(T('FILE AGGIUNTI DOPO LA BOZZA, da considerare nel prompt: {0}', aggiunti.map(nomeDi).join(', ')))
-  void avvia($, `${c.richiesta}\n\n${T('La tua risposta precedente aveva questo prompt proposto:')}\n<${T('prompt-precedente')}>\n${c.proposta}\n</${T('prompt-precedente')}>\n${note.join('\n')}`, true)
+  void avvia($, messaggioDi(await stato($)), true).catch(x => errore($, String(x).slice(0, 200)))
 }
 
 // Vote thumb, drawn: ▲ and ▼ were unclear in the app. The chosen one is filled.
 // 32x30: the margin is in the drawing, so the whole button is clickable. Chosen: dark background as in mockup.
 const pollice = (giu: boolean, scelto: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" fill="none" stroke="${scelto ? '#ffffff' : '#808080'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${scelto ? '<rect width="32" height="30" rx="7" fill="#1f1f1f" stroke="none"/>' : ''}<g transform="translate(7 6) scale(.75)${giu ? ' rotate(180 12 12)' : ''}"><path d="M7 11v9H4v-9zM7 11l4-7c1.4 0 2.3 1 2.1 2.4L12.6 10H18c1.3 0 2.2 1.2 1.9 2.4l-1.5 6c-.3 1-1.1 1.6-2.1 1.6H7"/></g></svg>`
+
+// Paperclip and the "i" of the notice, drawn like the thumbs: same grey and same size.
+const graffetta = (acceso: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" fill="none" stroke="${acceso ? '#ffffff' : '#808080'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${acceso ? '<rect width="32" height="30" rx="7" fill="#1f1f1f" stroke="none"/>' : ''}<g transform="translate(7 6) scale(.75)"><path d="M21 11.5l-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8l8.9-8.8a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.8a1.83 1.83 0 0 1-2.6-2.6l8.2-8.1"/></g></svg>`
+const INFO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#c3623d" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg>'
 
 // Mods get attachments only on send: a "coach" message is held, images read, "Use" sends it rewritten.
 // A process wait, unlike $.clock, is outside the hook's 10 s. Skip and resend what may precede the word:
@@ -760,7 +795,7 @@ async function trattieni($: EngineInterface, e: any, next: (e: any) => Promise<a
 export const register: Register = (on, options) => {
   opzioneLingua = String((options as any)?.language ?? 'auto')
   registro = (options as any)?.history === true
-  usaMemoria = (options as any)?.memory === true
+  sempre = (options as any)?.context === true
   // The prompt box tells whether there is a draft; the button itself waits 1.5 s from the last keystroke.
   // Keystrokes arrive as prompt.edit, clears and fills as prompt.change.
   on('prompt.edit', async ($, e, next) => {
@@ -841,7 +876,8 @@ export const register: Register = (on, options) => {
       if (!(await read($, fianco))) $.clock.after(0, () => { void update($, fianco, () => true) })
       // Tab resting on the prompt box: above it the app draws a box as wide as the prompt box.
       const c = await stato($)
-      if (c.fase === 'vuoto' || c.fase === 'aperto') return next(e)
+      // With reading off the wait is shown in the band, with the notice.
+      if (c.fase === 'vuoto' || c.fase === 'aperto' || (c.fase === 'lavoro' && !sempre && !c.legge)) return next(e)
       const { Box, Client } = $.ui.resolve(e)
       return (
         <Box width={0}>
@@ -869,8 +905,9 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.message', async ($, e) => {
-    const d = e.data as { apri?: boolean; pronto?: boolean; nota?: string; scrivo?: boolean; voto?: 'buona' | 'scarsa'; app?: 'migliora' | 'annulla' }
+    const d = e.data as { apri?: boolean; pronto?: boolean; nota?: string; scrivo?: boolean; voto?: 'buona' | 'scarsa'; app?: 'migliora' | 'annulla'; lettura?: boolean }
     if (!d || typeof d !== 'object') return {}
+    if (typeof d.lettura === 'boolean') { await lettura($, d.lettura); return {} }
     if (d.app === 'migliora') { await premuto($); return {} }
     if (d.app === 'annulla') { await annulla($); return {} }
     // From the window's field: every keystroke scrolls it back into view, Enter sends the note.
@@ -917,9 +954,26 @@ export const register: Register = (on, options) => {
       if (e.props.hasSurvey) return next(e)
       const { Box, Text, Button, Input, Svg, Client } = $.ui.resolve(e)
       const nuova = !(await read($, fianco))
+      const spenta = !sempre && !c.legge
+      // The orange veil is transparent: it works on both the light and the dark theme.
+      const avviso = (
+        <Box key="lettura" flexDirection="row" alignItems="center" justifyContent="space-between" gap="sm" borderStyle="round" borderColor="claude" backgroundColor="rgba(217,119,87,0.16)" paddingX={0.9} paddingY={0.4}>
+          <Box flexDirection="row" alignItems="center" gap="sm" flexGrow={1} flexShrink={1} minWidth={0}>
+            {e.props.bodyColumns >= 60 ? <Svg source={INFO} alt="" width={22} height={22} /> : null}
+            <Box flexDirection="column" flexShrink={1} minWidth={0}>
+              <Text weight="semibold">{T('Coach non legge chat, regole, memoria e progetti.')}</Text>
+              <Text>{T('Attiva la lettura per proposte più adatte a te.')}</Text>
+            </Box>
+          </Box>
+          <Box flexShrink={0} borderStyle="single" borderColor="claude" backgroundColor="userMessageBackgroundHover" paddingX={0.3} paddingY={0.5}>
+            <Button key="attiva" plain label={T('Attiva')} onPress={async () => { await lettura($, true) }}><Text weight="semibold" color="claude">{T('Attiva')}</Text></Button>
+          </Box>
+        </Box>
+      )
       if (c.fase !== 'aperto') {
+        const attesa = c.fase === 'lavoro' && spenta
         // New chat: the side tab does not exist yet, so the button lives here.
-        if (!nuova || c.tenuto) return next(e)
+        if (!attesa && (!nuova || c.tenuto)) return next(e)
         return (
           <Box flexDirection="column" gap="sm">
             <Box flexDirection="row" alignItems="center" justifyContent="space-between">
@@ -936,6 +990,7 @@ export const register: Register = (on, options) => {
             </Box>
             {c.chiedi && c.fase !== 'lavoro' ? <Input key="richiesta" rows={2} autoFocus placeholder={T('Scrivi qui la richiesta e premi Invio')} value=""
               onSubmit={(v: string) => { if (v.trim() !== '') void migliora($, true, v) }} /> : null}
+            {attesa ? avviso : null}
           </Box>
         )
       }
@@ -979,9 +1034,10 @@ export const register: Register = (on, options) => {
       const etichette = [...[...file].reverse().map(p => ({ k: p, nuovo: aggiunti.includes(p), testo: `${corto(nomeDi(p))}${illeggibili.includes(nomeDi(p)) ? ` ${T('(lo legge Claude)')}` : ''}` })),
         ...(immagini ? [{ k: 'immagini', nuovo: false, testo: immagini === 1 ? T('1 immagine') : T('{0} immagini', immagini) }] : [])]
       const righeViste = e.props.scroll.bodyRows >= 6 ? Math.min(16, e.props.scroll.bodyRows) : 16
-      const cistanno = 100 + (allegati ? 34 : 0) + [...paragrafi, conDomande ? T('Domande: {0}', domande) : '', unita(s.cambiato)].filter(Boolean).reduce((n, x) => n + alto(x), 0) <= righeViste * 20
+      const rigaLettura = spenta ? 62 : sempre || c.occupato ? 0 : 40
+      const cistanno = 100 + rigaLettura + (allegati ? 34 : 0) + [...paragrafi, conDomande ? T('Domande: {0}', domande) : '', unita(s.cambiato)].filter(Boolean).reduce((n, x) => n + alto(x), 0) <= righeViste * 20
       const zona = storia.length > 0 || !cistanno
-      const righeZona = Math.max(3, Math.min(9, Math.floor((righeViste * 20 - 122 - (allegati ? 34 : 0) - dopo.length * 28) / 20)))
+      const righeZona = Math.max(3, Math.min(9, Math.floor((righeViste * 20 - 122 - rigaLettura - (allegati ? 34 : 0) - dopo.length * 28) / 20)))
       // The proposal is always shown whole, because it is what gets sent: the limit only shortens the history.
       const attuale = [s.proposta ?? '', conDomande ? T('Domande: {0}', domande) : '', s.cambiato ? T('Cambiato: {0}', unita(s.cambiato)) : ''].filter(Boolean).join('\n\n')
       const testoZona = [attuale, storia.join('\n\n').slice(0, Math.max(0, 16000 - attuale.length))].filter(Boolean).join('\n\n')
@@ -995,7 +1051,7 @@ export const register: Register = (on, options) => {
             {c.occupato ? null : (
               <Box flexDirection="row" alignItems="center" gap="sm">
                 {registro ? voto('buona') : null}{registro ? voto('scarsa') : null}
-                {cornice('allega', <Button key="allega" plain onPress={() => { void allega($) }}>{T(c.allegando ? 'Apro…' : 'Allega')}</Button>)}
+                {cornice('allega', <Button key="allega" plain label={T('Allega file')} onPress={() => { void allega($) }}><Svg source={graffetta(c.allegando)} alt={T('Allega file')} width={32} height={30} /></Button>, false, true)}
                 {cornice('chiudi', <Button key="chiudi" plain onPress={async () => { await chiudi($) }}>{T('Chiudi')}</Button>)}
                 {cornice('usa', <Button key="usa" plain label={T('Usa')} onPress={async () => { await usa($) }}><Text weight="semibold" color="inverseText">{T('Usa')}</Text></Button>, true)}
               </Box>
@@ -1022,14 +1078,20 @@ export const register: Register = (on, options) => {
               ))}
               {etichette.length > 3 ? <Text size="footnote" color="inactive">{`+${etichette.length - 3}`}</Text> : null}
             </Box>
-          ) : !c.tenuto ? <Text key="avviso" size="footnote" color="inactive" wrap="truncate-end">{T('Il coach non vede i file già nel campo di Claude: aggiungili con «Allega».')}</Text> : null}
+          ) : !c.tenuto ? <Text key="avviso" size="footnote" color="inactive" wrap="truncate-end">{T('Il coach non vede i file già nel campo di Claude: aggiungili con la graffetta.')}</Text> : null}
           {zona ? null : cambiato}
           {conDomande && !zona ? <Text key="domande">{T('Domande: {0}', domande)}</Text> : null}
           {dopo.map((x, i) => <Text key={`g${i}`} color="error" wrap="truncate-end">{x.testo}</Text>)}
+          {spenta ? avviso : sempre || c.occupato ? null : (
+            <Box key="lettura" flexDirection="row" alignItems="center" justifyContent="space-between" gap="sm">
+              <Box flexShrink={1} minWidth={0}><Text size="footnote" color="inactive">{T('Coach legge chat, regole, memoria e progetti.')}</Text></Box>
+              {cornice('disattiva', <Button key="disattiva" plain onPress={async () => { await lettura($, false) }}>{T('Disattiva')}</Button>)}
+            </Box>
+          )}
           {/* While rewriting, the wait takes the field's place: that is where one looks after Enter. A new key on each note makes it come back empty: with the same key the app puts the previous text back. */}
           {c.occupato ? (
             <Box key="attesa" flexDirection="row" alignItems="center" justifyContent="space-between" gap="sm" borderStyle="single" borderColor="promptBorderShimmer" paddingX={1} paddingY={0.4}>
-              <Box flexGrow={1} flexShrink={1} minWidth={0}><Text key="chiesta" wrap="truncate-end">{(chiesta?.testo ?? '').replace(/\s+/g, ' ')}</Text></Box>
+              <Box flexGrow={1} flexShrink={1} minWidth={0}><Text key="chiesta" wrap="truncate-end">{c.righe.at(-1)?.chi === 'tu' ? (chiesta?.testo ?? '').replace(/\s+/g, ' ') : T('Rileggo con chat, regole, memoria e progetti')}</Text></Box>
               <Box flexDirection="row" alignItems="center" gap="sm" flexShrink={0}>
                 <Box mono width={16} height={1}><Client key="girando" module="./girando.tsx" width={16} height={1} props={{ testo: T('riscrivo…'), windows: await suWindows($) }} /></Box>
                 {cornice('annulla', <Button key="annulla" plain onPress={async () => { await annulla($) }}>{T('Annulla')}</Button>)}
@@ -1079,7 +1141,23 @@ export const register: Register = (on, options) => {
         {/* Two fixed blocks: new rows only go into the first, so the field in the second is not recreated and does not lose keyboard focus on each answer. */}
         <Box key="sopra" flexDirection="column" width={dentro}>
           <Text key="titolo"><Text color="#D77757">✻ </Text><Text bold>coach</Text></Text>
+          {/* At the top: a long proposal scrolls, and at the bottom the notice would stay hidden. */}
+          {sempre || c.legge ? null : (
+            <Box key="spenta" flexDirection="column" width={dentro} backgroundColor="#3A2A24">
+              <Text bold color="#EEEEEE" wrap="wrap"><Text color="#D77757">! </Text>{T('Coach non legge chat, regole, memoria e progetti.')}</Text>
+              <Box flexDirection="row" flexWrap="wrap" width={dentro}>
+                <Text color="#EEEEEE">{`  ${T('Attiva la lettura per proposte più adatte a te.')}  `}</Text>
+                <Client key="accendi" module="./interruttore.tsx" props={{ testo: T('attiva'), accendi: true }} />
+              </Box>
+            </Box>
+          )}
           {corpo}
+          {!sempre && c.legge ? (
+            <Box key="lettura" flexDirection="row" width={dentro}>
+              <Text color="#999999">{`${T('Coach legge chat, regole, memoria e progetti.')}  `}</Text>
+              <Client key="spegni" module="./interruttore.tsx" props={{ testo: T('disattiva'), accendi: false }} />
+            </Box>
+          ) : null}
           {c.occupato ? <Client key="girando" module="./girando.tsx" props={{ testo: T('Riscrivo…'), windows: await suWindows($) }} /> : null}
         </Box>
         <Box key="sotto" flexDirection="column" width={dentro}>

@@ -32,6 +32,10 @@ export type Coach = {
   zona: number
   // New chat with Claude's prompt box not readable: the request is typed in the band.
   chiedi: boolean
+  // This round reads chat, rules, memory and project guides.
+  legge: boolean
+  // The files the coach asked for and received: they go back in front of the request at every note.
+  letti: string
 }
 
 declare module 'claude-code' {

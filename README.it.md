@@ -28,13 +28,20 @@ Nell'app per computer:
 
 ## Installazione
 
-Nel terminale, dentro una sessione:
+**Consigliata**, dal terminale (fuori da una sessione):
 
 ```
-/plugin install coach --marketplace Salvatore010/coach
+claude plugin marketplace add Salvatore010/coach
+claude plugin install coach@coach --config context=true
 ```
 
-Nell'app: clic su **+** accanto al campo, poi **Plugins**, **Add marketplace** con `Salvatore010/coach`, poi **Add plugin**. Apri una chat nuova.
+`context=true` permette a Coach di leggere la chat recente, le tue regole personali, la memoria di Claude Code e i file guida dei progetti, così le proposte si adattano meglio al tuo lavoro. Senza, Coach parte con questa lettura spenta e un avviso nella scheda permette di accenderla.
+
+Dopo apri una chat nuova. Sullo stesso computer Coach compare anche nella scheda Code dell'app.
+
+Dall'app: clic su **+** accanto al campo, poi **Plugins**, **Add marketplace** con `Salvatore010/coach`, poi **Add plugin**. Apri una chat nuova. La lettura parte spenta: si accende dalla scheda.
+
+Installa Coach da un posto solo. Due copie, per esempio da GitHub e dalla directory di Claude, hanno impostazioni separate.
 
 Gli aggiornamenti automatici dei marketplace su GitHub partono spenti: si accendono da `/plugin`, **Marketplaces**.
 
@@ -46,7 +53,7 @@ Gli aggiornamenti automatici dei marketplace su GitHub partono spenti: si accend
 2. Leggi la proposta. Per cambiarla scrivi nel campo della scheda e premi Invio.
 3. Premi **Usa** per mandarla, o **Chiudi** per riavere il tuo testo.
 
-Dopo il primo messaggio puoi premere **migliora** sopra il campo, poi Invio. Se Claude sta lavorando la scheda si apre subito, e **Usa** mette il prompt nel campo. **Allega** aggiunge file a scheda aperta.
+Dopo il primo messaggio puoi premere **migliora** sopra il campo, poi Invio. Se Claude sta lavorando la scheda si apre subito, e **Usa** mette il prompt nel campo. La graffetta aggiunge file a scheda aperta.
 
 **Terminale**
 
@@ -88,15 +95,17 @@ Se il coach non risponde, fermalo e manda il messaggio senza `coach`: Claude lav
 |---|---|---|
 | `language` | `auto`, `English`, `Italiano` | `auto`: la lingua di Claude Code, poi quella del sistema |
 | `history` | acceso, spento | spento. Acceso, conserva bozze, note, proposte e voti su questo computer |
-| `memory` | acceso, spento | spento. Acceso, legge l'indice della memoria di Claude Code e, se la bozza ne ha bisogno, fino a tre note |
+| `context` | acceso, spento | spento. Acceso, legge chat, regole, memoria e progetti senza mostrare l'avviso |
 
 Per cambiarle scrivi `/plugin` in una sessione del terminale, apri **Installed**, scegli coach, poi **Configure options**. Dopo apri una chat nuova. L'app usa le stesse impostazioni.
+
+Con `context` spento la scheda mostra un avviso: **Attiva** accende la lettura e riscrive subito la proposta, **Disattiva** la spegne. La scelta resta salvata su questo computer.
 
 ## Privacy e consumi
 
 Ogni proposta è una chiamata a Claude Sonnet, a volte due, e conta nei limiti del tuo piano.
 
-Per scriverla Coach legge la bozza, i file che alleghi, i messaggi recenti della chat in corso e le tue regole personali. Se la bozza nomina un progetto che non conosce, può leggerne anche il file guida. La memoria di Claude la legge solo se accendi `memory`. Tutto passa a Claude attraverso Claude Code, con il tuo account, e a nessun altro.
+Per scriverla Coach legge la bozza, le tue note e i file che alleghi. Solo se accendi la lettura usa anche i messaggi recenti della chat in corso, le tue regole personali, la memoria di Claude Code e, quando servono, i file guida dei progetti. Tutto passa a Claude attraverso Claude Code, con il tuo account, e a nessun altro.
 
 [PRIVACY.md](PRIVACY.md) elenca (in inglese) che cosa viene letto, inviato e scritto, e i programmi che Coach avvia.
 
