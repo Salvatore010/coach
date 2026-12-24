@@ -6,7 +6,17 @@ Un mod per Claude Code che riscrive il tuo prompt prima che Claude lo legga. Leg
 
 Funziona nel terminale e nella scheda Code dell'app Claude per computer, in italiano e in inglese.
 
-![La scheda del coach sopra il campo, con il prompt proposto, i file allegati e il campo per chiedere modifiche](docs/card.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/coach-demo-fermo.png">
+  <img src="docs/coach-demo.gif" alt="Coach nel terminale: una richiesta scritta di fretta diventa un prompt chiaro, Coach fa una domanda e il prompt parte solo quando premi Invio">
+</picture>
+
+Nell'app per computer:
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/coach-app-demo-fermo.png">
+  <img src="docs/coach-app-demo.gif" alt="Coach nell'app Claude per computer. In una chat nuova, un messaggio che comincia con la parola coach apre una scheda con il prompt riscritto; un file e una nota producono la versione 2, e Usa la manda. Per il messaggio successivo, migliora e Invio aprono la stessa scheda.">
+</picture>
 
 ## Cosa fa
 

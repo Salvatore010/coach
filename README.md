@@ -6,7 +6,17 @@ A Claude Code mod that rewrites your prompt before Claude sees it. You read the 
 
 It works in the terminal and in the Code tab of the Claude desktop app, in English and Italian.
 
-![The coach card above the prompt box, with the proposed prompt, attached files and the field to ask for changes](docs/card.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/coach-demo-fermo.png">
+  <img src="docs/coach-demo.gif" alt="Coach in the terminal: a rough request becomes a clear prompt, Coach asks one question, and the prompt is sent only when you press Enter">
+</picture>
+
+In the desktop app:
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/coach-app-demo-fermo.png">
+  <img src="docs/coach-app-demo.gif" alt="Coach in the Claude desktop app. In a new chat, a message starting with the word coach opens a card with a rewritten prompt; a file and a note produce version 2, and Use sends it. For the next message, improve and Enter open the same card.">
+</picture>
 
 ## What it does
 
